@@ -5,7 +5,7 @@
 **Traductor de visual novels** — Traduce visual novels y juegos en tiempo real directamente en tu pantalla.
 
 [![License: CC BY-NC 4.0](https://img.shields.io/badge/License-CC%20BY--NC%204.0-lightgrey.svg)](https://creativecommons.org/licenses/by-nc/4.0/)
-[![Electron](https://img.shields.io/badge/Electron-28-blue.svg)](https://www.electronjs.org/)
+[![Electron](https://img.shields.io/badge/Electron-45-blue.svg)](https://www.electronjs.org/)
 [![Version](https://img.shields.io/github/v/release/LycaDragen/Tuhua_Translator?color=emerald&label=version)](https://github.com/LycaDragen/Tuhua_Translator/releases/latest)
 
 ---
@@ -39,7 +39,7 @@ Ve a la sección [Releases](https://github.com/LycaDragen/Tuhua_Translator/relea
 |---|---|---|
 | Windows | `.exe` (NSIS) | Instalador con opción de directorio personalizado |
 | Linux | `.AppImage` | Portable, no requiere instalación |
-| macOS | `.dmg` | Sólo Apple Silicon (M1/M2/M3/M4) — arrastra a Aplicaciones. **Sin probar**: el CI genera el instalador, pero nadie lo ha ejecutado todavía en un Mac |
+| macOS | `.dmg` | macOS 13 o posterior, sólo Apple Silicon (M1/M2/M3/M4) — arrastra a Aplicaciones. **Sin probar**: el CI genera el instalador, pero nadie lo ha ejecutado todavía en un Mac |
 
 Las versiones de Windows y Linux están también en [itch.io](https://lycaxdragen.itch.io/tuhua-translator), actualizadas con cada versión.
 

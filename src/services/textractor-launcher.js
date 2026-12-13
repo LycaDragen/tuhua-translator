@@ -33,6 +33,7 @@ const fs = require('fs');
 const crypto = require('crypto');
 const textCleaning = require('./text-cleaning');
 const { detectExeArch } = require('./pe-arch');
+const { esRutaDeRed } = require('../main/ipc-path-policy');
 // v3.13.85 (auto-configuración de juegos, Fase C1): consumes the shared
 // engine+arch inspector instead of calling detectGameEngine() directly —
 // see game-inspect.js's own doc for why this can't just be inlined here:
@@ -1137,6 +1138,11 @@ class TextractorLauncher extends EventEmitter {
       return { valid: false, messageKey: 'val_windows_only', message: 'Textractor and TextractorCLI are Windows-only executables and cannot run on this operating system.' };
     }
     if (!cliPath) return { valid: false, messageKey: 'val_no_path', message: 'No path specified' };
+    // v1.0.18: antes de tocar el disco — una ruta de red manda credenciales al
+    // abrirla, y este validador es el único camino hacia spawn().
+    if (esRutaDeRed(cliPath)) {
+      return { valid: false, messageKey: 'val_network_path', message: 'Network paths are not allowed: copy Textractor to a local drive.' };
+    }
     try {
       const cleanPath = cliPath.replace(/^"+|"+$/g, '');
 
@@ -1184,7 +1190,9 @@ class TextractorLauncher extends EventEmitter {
         return { valid: false, messageKey: 'val_expected_exe', messageParams: { ext }, message: 'Expected .exe file, got: ' + ext };
       }
       const basename = path.basename(resolved).toLowerCase();
-      if (!basename.includes('textractor')) {
+      // v1.0.18: nombre EXACTO. Con «contiene textractor» bastaba con llamar
+      // textractor-loquesea.exe a cualquier programa para que se ejecutara.
+      if (basename !== 'textractorcli.exe' && basename !== 'textractor.exe') {
         return { valid: false, messageKey: 'val_not_textractor', messageParams: { basename }, message: 'File does not appear to be TextractorCLI: ' + basename };
       }
 

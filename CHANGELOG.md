@@ -1,5 +1,43 @@
 # Changelog
 
+## [1.0.18] — Electron 45 y el proceso principal deja de fiarse de las rutas de la ventana
+
+### Seguridad
+
+- **Electron 28 → 45.** Electron 28 ya no recibía parches y va dentro de la app. Con él se van los avisos de
+  Electron (aislamiento entre ventana y sistema, memoria liberada en uso, fugas entre orígenes).
+- **`electron-builder` 24 → 26 y `cross-spawn` forzado a `^7.1.1`:** la auditoría pasa de 2 avisos críticos a 0
+  (eran `tar` y `cross-spawn`, ambos de la herramienta que fabrica los instaladores, no de la app). Los avisos
+  «altos» que quedan son todos de herramientas de construcción.
+- **Importar y exportar (glosario e historial) abren el diálogo de archivos dentro del propio handler.** Antes la
+  ventana pedía la ruta a un canal y la devolvía a otro, así que un script ajeno en la ventana podía escribir
+  encima de cualquier archivo o leer cualquier JSON.
+- **Lanzar o probar Textractor sólo acepta `TextractorCLI.exe` o `Textractor.exe` en un disco local.** Antes
+  bastaba con que el nombre *contuviera* «textractor», y las rutas de red también valían.
+- **XUAT sólo inspecciona e instala sobre el juego elegido en el diálogo**, y la ventana ya no puede cambiar
+  cuál es el «juego conectado» (donde se escribe la configuración de idiomas).
+
+### Cambios que impone Electron
+
+- **Linux con Wayland:** Electron 45 arranca como aplicación Wayland nativa, donde los overlays no pueden
+  posicionarse ni quedar encima. Tuhua se relanza una vez con `--ozone-platform=x11` (XWayland), como ha
+  funcionado siempre. Si se pasa otro `--ozone-platform`, se respeta.
+- **Portapapeles:** la lectura pasó a ser asíncrona. El método Portapapeles se adaptó, sin lecturas solapadas y
+  sin emitir nada que se estuviera leyendo cuando se pausó.
+- **macOS:** ahora requiere macOS 13 (Ventura) o posterior.
+- El build de macOS en CI pasa del runner `macos-14`, que GitHub ya no ofrece, a `macos-15`.
+
+### Interno
+
+- Los instaladores dejan de incluir `scripts/`, `docs/`, los README y el CHANGELOG: sólo `src/`, `renderer/`,
+  `package.json` y las dependencias. Las listas `files` por plataforma tenían sólo exclusiones, y
+  `electron-builder` les sumaba todo el repositorio.
+- Bancos nuevos `scripts/test-ipc-path-policy.js` (10 casos, ejecutan los handlers reales con un `electron`
+  simulado) y casos nuevos en los de portapapeles y captura en Linux; cada defecto verificado reintroduciéndolo.
+- Verificado con Electron 45 en Linux (app de desarrollo y AppImage empaquetado): arranque en pausa, overlay,
+  portapapeles, XUAT, captura de pantalla, Tesseract y PaddleOCR; el banco de imágenes de OCR da resultados
+  idénticos con Electron 28 y 45.
+
 ## [1.0.17] — las notificaciones abiertas ya siguen el cambio de idioma
 
 ### Arreglado

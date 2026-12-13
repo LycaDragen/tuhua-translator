@@ -52,4 +52,27 @@ function aplicarCapturaX11(app) {
   return lista;
 }
 
-module.exports = { decidirCapturaLinux, aplicarCapturaX11, FEATURE };
+/**
+ * v1.0.18: desde Electron 38 la app arranca como cliente Wayland NATIVO en una sesión
+ * Wayland. Tuhua necesita XWayland (X11): es como corrió siempre, los overlays dependen de
+ * poder posicionarse y quedar encima (Wayland nativo no lo permite) y la captura sin
+ * diálogo de v1.0.15 es por X11. También con TUHUA_CAPTURA_PORTAL=1.
+ *
+ * No alcanza con `app.commandLine.appendSwitch('ozone-platform', 'x11')`: el backend se
+ * elige ANTES de que corra este código (verificado con Electron 45: los procesos hijos
+ * seguían en wayland). Por eso se relanza una vez con el argumento en la línea de comandos.
+ * Si ya viene un --ozone-platform (nuestro o del usuario) no se hace nada: así no hay bucle.
+ * En un AppImage hay que relanzar el archivo .AppImage, no el binario montado.
+ *
+ * @returns {boolean} true si se pidió relanzar — quien llama debe salir sin seguir.
+ */
+function relanzarEnX11SiHaceFalta(app, { platform = process.platform, env = process.env, argv = process.argv, execPath = process.execPath } = {}) {
+  if (platform !== 'linux') return false;
+  if (!String(env.XDG_SESSION_TYPE || '').toLowerCase().startsWith('wayland')) return false;
+  if (argv.some((a) => a === '--ozone-platform' || a.startsWith('--ozone-platform='))) return false;
+  app.relaunch({ execPath: env.APPIMAGE || execPath, args: [...argv.slice(1), '--ozone-platform=x11'] });
+  app.exit(0);
+  return true;
+}
+
+module.exports = { decidirCapturaLinux, aplicarCapturaX11, relanzarEnX11SiHaceFalta, FEATURE };

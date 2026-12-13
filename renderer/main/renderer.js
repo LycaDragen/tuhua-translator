@@ -2705,17 +2705,9 @@
 
         async function importGlossary() {
             const t = translations[currentLang] || translations['en'];
-            // v3.13.40-fix (round 2): first fix replaced window.prompt()
-            // (silently did nothing at all — not implemented by Electron's
-            // renderer) with showTextPrompt(), asking the user to TYPE a
-            // full file path. Real feedback: that reads as "type the
-            // filename you want," not "type where the file already is,"
-            // and typing a path by hand is worse UX than a real file
-            // picker anyway — every other file-choosing flow in this app
-            // already has one (see textractorBrowseCli). Native picker now.
-            const browse = await api.browseOpenFile({ title: t.glossary_import });
-            if (browse.canceled || !browse.path) return;
-            const result = await api.importGlossary(browse.path, currentGlossaryScope);
+            // El diálogo de archivos lo abre el proceso principal (v1.0.18).
+            const result = await api.importGlossary(currentGlossaryScope);
+            if (result.canceled) return;
             if (result.success) {
                 loadGlossary();
                 showToast(() => tt('glossary_import_success', 'Imported {count} entries', { count: result.imported }));
@@ -2737,11 +2729,8 @@
         }
 
         async function exportGlossary() {
-            const t = translations[currentLang] || translations['en'];
-            const defaultFileName = currentGlossaryScope === 'profile' ? 'tuhua-glosario-perfil.json' : 'tuhua-glosario-global.json';
-            const browse = await api.browseSaveFile({ title: t.glossary_export, defaultFileName });
-            if (browse.canceled || !browse.path) return;
-            const result = await api.exportGlossary(browse.path, currentGlossaryScope);
+            const result = await api.exportGlossary(currentGlossaryScope);
+            if (result.canceled) return;
             if (result.success) showToast(() => tt('glossary_export_success', 'Exportadas {count} entradas', { count: result.exported }));
         }
 
@@ -3128,13 +3117,8 @@
         }
 
         async function exportHistory() {
-            // v3.13.40-fix (round 2): "type the full path" (showTextPrompt)
-            // replaced by a real native save picker, same reasoning as
-            // exportGlossary/importGlossary above.
-            const t = translations[currentLang] || translations['en'];
-            const browse = await api.browseSaveFile({ title: t.history_export, defaultFileName: 'tuhua-historial.json' });
-            if (browse.canceled || !browse.path) return;
-            const result = await api.exportHistory(browse.path);
+            const result = await api.exportHistory();
+            if (result.canceled) return;
             if (result.success) showToast(() => tt('history_export_success', 'Exportadas {count} entradas', { count: result.count }));
         }
 
@@ -5846,7 +5830,7 @@
                 if (!result || result.canceled || !result.filePath) return;
 
                 const exePath = result.filePath;
-                const detectResult = await api.xuatDetectGame(exePath);
+                const detectResult = await api.xuatDetectGame();
 
                 if (!detectResult.isUnity) {
                     showToast(() => tt('xuat_not_unity', 'No parece ser un juego Unity. XUAT solo funciona con juegos Unity.'));
@@ -5859,7 +5843,7 @@
                 document.getElementById('xuat-install-bar').style.width = '10%';
 
                 const port = parseInt(document.getElementById('xuat-port').value) || 8419;
-                const installResult = await api.xuatInstallInGame(exePath, port);
+                const installResult = await api.xuatInstallInGame(port);
 
                 if (installResult.success) {
                     document.getElementById('xuat-install-bar').style.width = '100%';
