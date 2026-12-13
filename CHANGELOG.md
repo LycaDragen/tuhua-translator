@@ -29,6 +29,9 @@
 
 ### Interno
 
+- Los instaladores dejan de incluir `scripts/`, `docs/`, los README y el CHANGELOG: sólo `src/`, `renderer/`,
+  `package.json` y las dependencias. Las listas `files` por plataforma tenían sólo exclusiones, y
+  `electron-builder` les sumaba todo el repositorio.
 - Bancos nuevos `scripts/test-ipc-path-policy.js` (10 casos, ejecutan los handlers reales con un `electron`
   simulado) y casos nuevos en los de portapapeles y captura en Linux; cada defecto verificado reintroduciéndolo.
 - Verificado con Electron 45 en Linux (app de desarrollo y AppImage empaquetado): arranque en pausa, overlay,

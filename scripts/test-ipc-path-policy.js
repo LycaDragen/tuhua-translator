@@ -36,6 +36,7 @@ const TextractorLauncher = require('../src/services/textractor-launcher.js');
 const nada = () => new Proxy(function () {}, { get: (t, p) => (p === 'then' ? undefined : nada()), apply: () => nada() });
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tuhua-ipc-'));
+process.on('exit', () => fs.rmSync(tmp, { recursive: true, force: true }));
 const en = (n) => path.join(tmp, n);
 const settings = { xuatConnectedPath: 'C:\\Juegos\\real\\juego.exe' };
 const llamadas = [];

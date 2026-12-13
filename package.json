@@ -145,6 +145,9 @@
       ],
       "icon": "renderer/main/assets/Tuhua.ico",
       "files": [
+        "src/**/*",
+        "renderer/**/*",
+        "package.json",
         "!node_modules/onnxruntime-node/bin/napi-v6/darwin/**",
         "!node_modules/onnxruntime-node/bin/napi-v6/linux/**"
       ]
@@ -156,6 +159,9 @@
       "icon": "renderer/main/assets/icon-1024.png",
       "category": "Utility",
       "files": [
+        "src/**/*",
+        "renderer/**/*",
+        "package.json",
         "!node_modules/onnxruntime-node/bin/napi-v6/darwin/**",
         "!node_modules/onnxruntime-node/bin/napi-v6/win32/**"
       ]
@@ -171,6 +177,9 @@
       ],
       "icon": "renderer/main/assets/icon-1024.png",
       "files": [
+        "src/**/*",
+        "renderer/**/*",
+        "package.json",
         "!node_modules/onnxruntime-node/bin/napi-v6/linux/**",
         "!node_modules/onnxruntime-node/bin/napi-v6/win32/**"
       ]
