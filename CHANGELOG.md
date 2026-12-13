@@ -25,6 +25,7 @@
 - **Portapapeles:** la lectura pasó a ser asíncrona. El método Portapapeles se adaptó, sin lecturas solapadas y
   sin emitir nada que se estuviera leyendo cuando se pausó.
 - **macOS:** ahora requiere macOS 13 (Ventura) o posterior.
+- El build de macOS en CI pasa del runner `macos-14`, que GitHub ya no ofrece, a `macos-15`.
 
 ### Interno
 

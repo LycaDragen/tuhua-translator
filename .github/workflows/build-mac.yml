@@ -20,7 +20,7 @@ on:
 
 jobs:
   build-mac:
-    runs-on: macos-14 # Apple Silicon (arm64) — único arch soportado, ver mac.arch en package.json
+    runs-on: macos-15 # Apple Silicon (arm64) — único arch soportado, ver mac.arch en package.json
     steps:
       - uses: actions/checkout@v4
 
