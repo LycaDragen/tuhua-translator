@@ -75,7 +75,7 @@ check('una-relectura-con-ruido-al-final-se-sigue-descartando', () => {
   const limpia = '* You tend to avoid doing things that make you uncomfortable.';
   const conRuido = '* You tend to avoid doing things that make you uncomfortable. 3';
   return { pass: descarta(conRuido, limpia) === true, actual: null };
-}, 'Es la misma línea con un caracter de basura pegado: crece 3%, muy por debajo del 20% que se exige. Sin este piso, cada parpadeo del OCR sería una traducción nueva.');
+}, 'Es la misma línea con un caracter de basura pegado: no suma letras. Sin este piso, cada parpadeo del OCR sería una traducción nueva.');
 
 check('el-texto-identico-se-descarta', () => {
   return { pass: descarta(COMPLETA, COMPLETA) === true, actual: null };
@@ -112,5 +112,46 @@ check('los-vacios-y-nulos-no-tiran', () => {
   const casos = [o._isContinuationOf('', 'algo'), o._isContinuationOf('algo', ''), o._isContinuationOf(null, undefined)];
   return { pass: casos.every((c) => c === false), actual: casos };
 }, '_lastEmittedText arranca vacío: la primera captura de cada sesión pasa por acá.');
+
+// ─── v1.0.19: faltaban pocas palabras ────────────────────────────────────
+check('la-linea-a-la-que-le-faltaba-el-final-se-traduce', () => {
+  const parcial = 'Panic starts to bloom in my chest. I was already freezing my ass off, and it was only going to';
+  const completa = `${parcial} get worse.`;
+  const crecimiento = completa.length / parcial.length;
+  return { pass: crecimiento < 1.2 && !descarta(completa, parcial), actual: { crecimiento } };
+}, 'Caso real: crecía menos del 20%, se descartaba como «95% igual» y la traducción quedaba a medias.');
+
+check('la-ultima-palabra-a-medio-dibujar-tambien-cuenta', () => {
+  const base = 'the morning light came through the window and I woke up and';
+  const g = descarta(`${base} got`, `${base} g`);
+  const l = descarta(`${base} kept quiet`, `${base} l`);
+  return { pass: !g && !l, actual: { g, l } };
+});
+
+check('una-lectura-que-parpadea-se-traduce-de-mas-una-sola-vez', () => {
+  const corta = 'you would rather not say anything at all about what happened that night';
+  const larga = `${corta} ee`;
+  let ultima = corta;
+  let veces = 0;
+  for (const lectura of [larga, corta, larga, corta, larga]) {
+    if (!descarta(lectura, ultima)) { veces++; ultima = lectura; }
+  }
+  return { pass: veces === 1, actual: veces };
+}, 'Como el texto anterior pasa a ser el nuevo, no puede entrar en bucle.');
+
+check('recognize-con-emit-false-no-dispara-la-traduccion', async () => {
+  const svc = ocr();
+  const emitidos = [];
+  Object.assign(svc, {
+    _isBusy: false, _lastEmittedText: '',
+    _paddleEngine: { recognize: async () => ({ text: 'Hola mundo otra vez', confidence: 0.99, regions: 1 }) },
+    _cleanPaddleOcrText: (t) => t,
+    emit: (evento) => { if (evento === 'text') emitidos.push(evento); }
+  });
+  await svc._recognizePaddle(Buffer.alloc(1), { force: true, emit: false });
+  const callado = emitidos.length;
+  await svc._recognizePaddle(Buffer.alloc(1), { force: true });
+  return { pass: callado === 0 && emitidos.length === 1, actual: { callado, total: emitidos.length } };
+}, '↻ lee sin emitir y decide él: si no, la línea se traduciría dos veces.');
 
 run('OCR dedup bench', CHECKS);

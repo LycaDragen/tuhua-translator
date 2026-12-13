@@ -1115,19 +1115,21 @@
                 <div class="mt-6 bg-white dark:bg-dark-800 p-3 rounded-xl border border-gray-200 dark:border-dark-700 text-left">
                     <span class="text-[10px] font-bold text-gray-400 uppercase" data-i18n="shortcuts_title">Atajos</span>
                     <div id="shortcuts-grid" class="grid gap-x-3 gap-y-1 mt-2 text-[10px]">
-                        <div class="flex justify-between"><span class="text-gray-500" data-i18n="shortcut_main_window">Ventana principal</span><kbd class="bg-gray-100 dark:bg-dark-700 px-1.5 py-0.5 rounded font-mono">Ctrl+Shift+L</kbd></div>
-                        <div class="flex justify-between"><span class="text-gray-500" data-i18n="shortcut_overlays">Overlays</span><kbd class="bg-gray-100 dark:bg-dark-700 px-1.5 py-0.5 rounded font-mono">Ctrl+Shift+E</kbd></div>
-                        <div class="flex justify-between"><span class="text-gray-500" data-i18n="shortcut_click_through">Atravesar clics</span><kbd class="bg-gray-100 dark:bg-dark-700 px-1.5 py-0.5 rounded font-mono">Ctrl+Shift+M</kbd></div>
-                        <div class="flex justify-between"><span class="text-gray-500" data-i18n="shortcut_retranslate">Retraducir</span><kbd class="bg-gray-100 dark:bg-dark-700 px-1.5 py-0.5 rounded font-mono">Ctrl+Shift+R</kbd></div>
+                        <div class="flex justify-between"><span class="text-gray-500" data-i18n="shortcut_main_window">Ventana principal</span><kbd data-shortcut="main-window" tabindex="0" role="button" class="bg-gray-100 dark:bg-dark-700 px-1.5 py-0.5 rounded font-mono cursor-pointer hover:ring-1 hover:ring-emerald-500">Ctrl+Shift+L</kbd></div>
+                        <div class="flex justify-between"><span class="text-gray-500" data-i18n="shortcut_overlays">Overlays</span><kbd data-shortcut="overlays" tabindex="0" role="button" class="bg-gray-100 dark:bg-dark-700 px-1.5 py-0.5 rounded font-mono cursor-pointer hover:ring-1 hover:ring-emerald-500">Ctrl+Shift+E</kbd></div>
+                        <div class="flex justify-between"><span class="text-gray-500" data-i18n="shortcut_click_through">Atravesar clics</span><kbd data-shortcut="click-through" tabindex="0" role="button" class="bg-gray-100 dark:bg-dark-700 px-1.5 py-0.5 rounded font-mono cursor-pointer hover:ring-1 hover:ring-emerald-500">Ctrl+Shift+M</kbd></div>
+                        <div class="flex justify-between"><span class="text-gray-500" data-i18n="shortcut_retranslate">Retraducir</span><kbd data-shortcut="retranslate" tabindex="0" role="button" class="bg-gray-100 dark:bg-dark-700 px-1.5 py-0.5 rounded font-mono cursor-pointer hover:ring-1 hover:ring-emerald-500">Ctrl+Shift+R</kbd></div>
                         <!-- v1.0.2: esta lista mostraba 4 de los 7 atajos que
                              shortcuts.js registra, y el README y tuhua.lyca.dev
                              mostraban otra cosa — tres listas que no coincidían.
                              Ahora las tres muestran los mismos 6 de usuario.
                              Ctrl+Shift+D (DevTools) se omite a propósito: es de
                              desarrollo, no le sirve al usuario final. -->
-                        <div class="flex justify-between"><span class="text-gray-500" data-i18n="shortcut_opacity">Opacidad</span><kbd class="bg-gray-100 dark:bg-dark-700 px-1.5 py-0.5 rounded font-mono">Ctrl+Shift+O</kbd></div>
-                        <div class="flex justify-between"><span class="text-gray-500" data-i18n="shortcut_ocr_capture">Capturar OCR</span><kbd class="bg-gray-100 dark:bg-dark-700 px-1.5 py-0.5 rounded font-mono">Ctrl+Shift+S</kbd></div>
+                        <div class="flex justify-between"><span class="text-gray-500" data-i18n="shortcut_opacity">Opacidad</span><kbd data-shortcut="opacity" tabindex="0" role="button" class="bg-gray-100 dark:bg-dark-700 px-1.5 py-0.5 rounded font-mono cursor-pointer hover:ring-1 hover:ring-emerald-500">Ctrl+Shift+O</kbd></div>
+                        <div class="flex justify-between"><span class="text-gray-500" data-i18n="shortcut_ocr_capture">Capturar OCR</span><kbd data-shortcut="ocr-capture" tabindex="0" role="button" class="bg-gray-100 dark:bg-dark-700 px-1.5 py-0.5 rounded font-mono cursor-pointer hover:ring-1 hover:ring-emerald-500">Ctrl+Shift+S</kbd></div>
                     </div>
+                    <p class="mt-2 text-[10px] text-gray-400" data-i18n="shortcuts_hint">Haz clic en un atajo para cambiarlo; Supr lo desactiva. En juegos Ren'Py, Ctrl salta el texto: prueba con Alt o una tecla F.</p>
+                    <button type="button" onclick="resetShortcuts()" class="mt-1 text-[10px] font-medium text-emerald-600 hover:underline" data-i18n="shortcuts_reset">Restablecer atajos</button>
                 </div>
             </div>
         </main>
@@ -1313,7 +1315,7 @@
                         <div class="flex items-center justify-between p-3 rounded-lg bg-gray-50 dark:bg-dark-900/50 border border-gray-200 dark:border-dark-600">
                             <div>
                                 <span class="text-xs font-medium" data-i18n="click_through">Modo Atravesar Clics</span>
-                                <p class="text-xs text-gray-400" data-i18n="click_through_desc">El ratón atraviesa el overlay. Ctrl+Shift+M</p>
+                                <p class="text-xs text-gray-400" id="click-through-desc">El ratón atraviesa el overlay. Activa con Ctrl+Shift+M.</p>
                             </div>
                             <label class="relative inline-flex items-center cursor-pointer">
                                 <input type="checkbox" id="click-through-toggle" class="sr-only peer" data-immediate="true" onchange="toggleClickThrough(this.checked)">

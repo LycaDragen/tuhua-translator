@@ -486,6 +486,7 @@ app.whenReady().then(() => {
   // v3.11.25: Initialize shortcuts BEFORE IPC handlers so the shortcut
   // manager reference can be passed to IpcHandlers for OCR hotkey integration.
   shortcuts = new ShortcutManager(windowManager, pipeline, textractor, clipboardWatcher, ocrService);
+  shortcuts.setBindings(store.get('shortcuts'));
   shortcuts.register();
 
   // Initialize IPC handlers (v3.11.25: pass shortcuts for OCR hotkey integration)

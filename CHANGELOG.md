@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.0.19] — Cambiar de perfil deja en pausa, líneas completas en OCR y atajos configurables
+
+### Cambios
+
+- **Cambiar de perfil o de método de entrada deja Tuhua en pausa**, con el método nuevo preparado. ▶ lo arranca.
+- **Atajos configurables.** Se cambian con un clic en la tarjeta «Atajos», se desactivan con Supr y se restablecen
+  de una vez. Vale Ctrl o Alt con una tecla, o una tecla F. Útil en juegos Ren'Py, donde Ctrl salta el texto.
+- **↻ en modo OCR vuelve a leer la pantalla.** Si el texto cambió, lo traduce; si es el mismo, repite la
+  traducción sin usar la memoria.
+
+### Correcciones
+
+- Al cargar un perfil con otro método, el anterior seguía en marcha y el nuevo no arrancaba: el portapapeles no
+  traducía (o seguía traduciendo) y el servidor XUAT quedaba abierto.
+- «Detener» en el panel XUAT dejaba la ventana en pausa pero no el resto, y al cambiar de método aparecía el
+  overlay.
+- Detener el servidor XUAT y volver a iniciarlo en menos de 3 segundos cerraba el servidor nuevo.
+- OCR: una línea a la que le faltaban las últimas palabras se descartaba como repetida y quedaba traducida a
+  medias.
+- Los diálogos de archivo se abren sobre la ventana de Tuhua (con dos monitores podían salir en el otro).
+
 ## [1.0.18] — Electron 45 y el proceso principal deja de fiarse de las rutas de la ventana
 
 ### Seguridad

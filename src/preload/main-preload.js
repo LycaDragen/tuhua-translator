@@ -10,6 +10,11 @@ const { contextBridge, ipcRenderer } = require('electron');
 const ALLOWED_INVOKE_CHANNELS = new Set([
   'get-settings',
   'save-settings',
+  // v1.0.19: atajos configurables
+  'get-shortcuts',
+  'set-shortcut',
+  'reset-shortcuts',
+  'shortcuts-capture',
   // v3.13.58 (LLM engine overhaul, Fase 3)
   'get-llm-providers',
   // v3.13.59 (Fase 4)
@@ -156,6 +161,10 @@ function secureOn(channel, callback) {
 const api = {
   // Settings
   getSettings: () => secureInvoke('get-settings'),
+  getShortcuts: () => secureInvoke('get-shortcuts'),
+  setShortcut: (id, accelerator) => secureInvoke('set-shortcut', { id, accelerator }),
+  resetShortcuts: () => secureInvoke('reset-shortcuts'),
+  shortcutsCapture: (capturing) => secureInvoke('shortcuts-capture', capturing),
   saveSettings: (data) => {
     if (typeof data !== 'object' || data === null) {
       throw new Error('Settings must be an object');

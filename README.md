@@ -179,6 +179,8 @@ Translation memory stores pairs of previous translations and reuses them automat
 | `Ctrl+Shift+O` | Cycle the overlay opacity |
 | `Ctrl+Shift+S` | Immediate OCR capture (only while OCR is active) |
 
+These are the defaults: each one can be changed or turned off from the **Shortcuts** card (click it and press the new keys; Delete turns it off). In Ren'Py games holding `Ctrl` skips text, so `Alt` or an F key works better.
+
 ---
 
 ## 🛠️ Technologies

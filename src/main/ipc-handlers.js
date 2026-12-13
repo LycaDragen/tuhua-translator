@@ -211,6 +211,85 @@ class IpcHandlers {
     return this.store.get('inputMethod') || 'textractor';
   }
 
+  /**
+   * v1.0.19: el proceso principal es el único que sabe si Tuhua está activo.
+   * Pausar acá mantiene de acuerdo al botón, al overlay y a los ajustes.
+   */
+  _setTranslationActive(active) {
+    this._translationActive = active;
+    this.store.set({ ...this.store.get(), translationActive: active });
+    if (!active) {
+      this.windowManager.hideOutputOverlay();
+      this.windowManager.clearOverlayContent();
+    }
+  }
+
+  /**
+   * v1.0.19: los diálogos de archivo tienen a la ventana principal como padre.
+   * Sin padre podían abrirse en otro monitor y parecía que el botón no hacía nada.
+   */
+  _dialog(method, options) {
+    const parent = this.windowManager && this.windowManager.mainWindow;
+    const usable = parent && typeof parent.isDestroyed === 'function' && !parent.isDestroyed() && parent.isVisible();
+    return usable ? dialog[method](parent, options) : dialog[method](options);
+  }
+
+  async _stopOcrSession() {
+    if (!this._ocrActive) return;
+    try {
+      this.ocrService.stopAutoCapture();
+      await this.ocrService.terminate();
+      this.windowManager.closeCaptureArea();
+      this._ocrActive = false;
+      if (this.shortcutManager) {
+        this.shortcutManager.setOcrCaptureCallback(null);
+      }
+    } catch (e) {
+      console.warn('[Tuhua] Error stopping OCR on method switch:', e.message);
+    }
+  }
+
+  /**
+   * v1.0.19: cambiar de método (botón o perfil) pausa, detiene TODO lo que
+   * corría y prepara el nuevo; ▶ Activo lo arranca.
+   *
+   * Antes había dos agujeros: al cargar un perfil el método ya estaba guardado
+   * cuando la ventana lo «aplicaba», así que no se detenía ni arrancaba nada
+   * (el portapapeles no traducía, o seguía traduciendo, y el servidor XUAT
+   * quedaba abierto); y cambiar de método estando pausado desde el panel XUAT
+   * mostraba el overlay.
+   */
+  async _switchInputMethod(method, settings = this.store.get()) {
+    this._setTranslationActive(false);
+
+    this.textractor.disconnect();
+    this.textractorLauncher.kill();
+    this.clipboardWatcher.stop();
+    if (this.xuatServer) await this.xuatServer.stop();  // v3.11.3: AWAITED
+    await this._stopOcrSession();
+    console.log(`[Tuhua] Input method: ${method} (paused)`);
+
+    if (method === 'xuat') {
+      if (this.xuatServer && settings.xuatPort) this.xuatServer.port = settings.xuatPort;
+      this.windowManager.sendToMainWindow('textractor-status', 'xuat');
+      return;
+    }
+    if (method === 'textractor') {
+      // v3.13.8x (Fase 5): pasar a Textractor sin ruta guardada dispara la
+      // autodetección; es respuesta a un clic, así que se puede empujar.
+      if (!settings.textractorCliPath && process.platform === 'win32') {
+        const detected = runAutoDetectAndPersist({ store: this.store, textractorLauncher: this.textractorLauncher, tuhuaExePath: app.getPath('exe') });
+        this.windowManager.sendToMainWindow('textractor-cli-path-autodetected', detected);
+      }
+      // TCP como canal secundario (la salida del CLI es la principal)
+      const port = this.store.get('textractorPort') || 9251;
+      console.log(`[Tuhua] Textractor mode — connecting TCP to port ${port}`);
+      this.textractor.reconfigure(port);
+    }
+    const status = { textractor: 'reconnecting', ocr: 'ocr', clipboard: 'watching' }[method];
+    if (status) setTimeout(() => this.windowManager.sendToMainWindow('textractor-status', status), 300);
+  }
+
   register() {
     if (this.registered) return;
     this.registered = true;
@@ -366,158 +445,9 @@ class IpcHandlers {
       // on every "Apply & Save" click, causing the OCR capture area to disappear.
       const previousInputMethod = currentSettings.inputMethod;
       if (data.inputMethod && data.inputMethod !== previousInputMethod) {
-        if (data.inputMethod === 'clipboard') {
-          this.textractor.disconnect();
-          this.textractorLauncher.kill();
-          if (this.xuatServer) await this.xuatServer.stop();  // v3.11.3: AWAITED
-          // v3.13.04: Stop OCR if switching FROM OCR to clipboard
-          if (this._ocrActive) {
-            try {
-              this.ocrService.stopAutoCapture();
-              await this.ocrService.terminate();
-              this.windowManager.closeCaptureArea();
-              this._ocrActive = false;
-              if (this.shortcutManager) {
-                this.shortcutManager.setOcrCaptureCallback(null);
-              }
-            } catch (e) {
-              console.warn('[Tuhua] Error stopping OCR on method switch:', e.message);
-            }
-          }
-          // v3.13.04: Re-show output overlay for clipboard mode.
-          // v3.13.48: ...and HIDE it when paused — real bug: this only
-          // ever showed the overlay, never hid it, so switching input
-          // methods while paused left whatever was already on screen
-          // (stale content from the PREVIOUS method) visibly stuck
-          // there. Same fix applied to the ocr/textractor branches below.
-          if (this._translationActive) {
-            this.windowManager.showOutputOverlay();
-          } else {
-            this.windowManager.hideOutputOverlay();
-            this.windowManager.clearOverlayContent();
-          }
-          this.clipboardWatcher.start();
-          // Notify renderer of new status
-          setTimeout(() => {
-            this.windowManager.sendToMainWindow('textractor-status', 'watching');
-          }, 300);
-        } else if (data.inputMethod === 'ocr') {
-          // OCR mode — stop other input methods
-          this.textractor.disconnect();
-          this.textractorLauncher.kill();
-          this.clipboardWatcher.stop();
-          if (this.xuatServer) await this.xuatServer.stop();  // v3.11.3: AWAITED
-          console.log('[Tuhua] OCR input method selected');
-          // v3.13.48: this branch never touched the overlay at all
-          // before — switching TO ocr while it was showing a translation
-          // from the PREVIOUS input method left that stale text stuck on
-          // screen indefinitely, since OCR itself has nothing new to
-          // show it until the user manually starts a capture.
-          if (this._translationActive) {
-            this.windowManager.showOutputOverlay();
-            // v3.13.50: actually START the OCR capture session (creates
-            // the capture area window, initializes the engine) when
-            // switching TO ocr while Tuhua is already active — real bug:
-            // this branch used to leave everything uninitialized, so the
-            // capture area silently never appeared unless the user
-            // separately paused/resumed Tuhua (which DOES call this,
-            // via ocr-start). _startOcrCapture() itself now always
-            // leaves scanning paused (see its doc comment), so this
-            // doesn't start grabbing screenshots before the user
-            // repositions the region either.
-            const startResult = await this._startOcrCapture();
-            if (!startResult.success) {
-              console.error('[Tuhua] Failed to auto-start OCR on method switch:', startResult.error);
-            }
-          } else {
-            this.windowManager.hideOutputOverlay();
-            this.windowManager.clearOverlayContent();
-          }
-          // Notify renderer of the mode
-          setTimeout(() => {
-            this.windowManager.sendToMainWindow('textractor-status', 'ocr');
-          }, 300);
-        } else if (data.inputMethod === 'xuat') {
-          // XUAT mode — stop other input methods, but DON'T auto-start server
-          // v3.11.11: Previous versions auto-started the server here, which
-          // caused the bug where "Aplicar y Guardar" would restart the server
-          // even after the user manually stopped it. Now we just switch the
-          // input method and let the user control the server with the toggle.
-          this.textractor.disconnect();
-          this.textractorLauncher.kill();
-          this.clipboardWatcher.stop();
-          // v3.13.04: Stop OCR if switching FROM OCR to XUAT
-          if (this._ocrActive) {
-            try {
-              this.ocrService.stopAutoCapture();
-              await this.ocrService.terminate();
-              this.windowManager.closeCaptureArea();
-              this._ocrActive = false;
-              if (this.shortcutManager) {
-                this.shortcutManager.setOcrCaptureCallback(null);
-              }
-            } catch (e) {
-              console.warn('[Tuhua] Error stopping OCR on method switch:', e.message);
-            }
-          }
-          // v3.13.04: XUAT replaces text directly in the game, no overlay needed.
-          // Hide and clear the output overlay when switching to XUAT mode.
-          this.windowManager.hideOutputOverlay();
-          this.windowManager.clearOverlayContent();
-          console.log('[Tuhua] XUAT input method selected');
-          // Update port if changed, but don't start the server
-          if (this.xuatServer && data.xuatPort) {
-            this.xuatServer.port = data.xuatPort;
-          }
-          this.windowManager.sendToMainWindow('textractor-status', 'xuat');
-        } else {
-          this.clipboardWatcher.stop();
-          if (this.xuatServer) await this.xuatServer.stop();  // v3.11.3: AWAITED
-          // v3.13.04: Stop OCR if switching FROM OCR to Textractor
-          if (this._ocrActive) {
-            try {
-              this.ocrService.stopAutoCapture();
-              await this.ocrService.terminate();
-              this.windowManager.closeCaptureArea();
-              this._ocrActive = false;
-              if (this.shortcutManager) {
-                this.shortcutManager.setOcrCaptureCallback(null);
-              }
-            } catch (e) {
-              console.warn('[Tuhua] Error stopping OCR on method switch:', e.message);
-            }
-          }
-          // v3.13.04: Re-show output overlay for Textractor mode (was hidden for XUAT).
-          // v3.13.48: ...and hide it when paused, same fix as the
-          // clipboard/ocr branches above (see their comments).
-          if (this._translationActive) {
-            this.windowManager.showOutputOverlay();
-          } else {
-            this.windowManager.hideOutputOverlay();
-            this.windowManager.clearOverlayContent();
-          }
-          // v3.13.8x (settings UX audit, Fase 5): the startup auto-detect
-          // (index.js) only fires for a user whose SAVED inputMethod was
-          // already 'textractor' — this covers the other real case,
-          // switching TO Textractor mid-session (e.g. from a fresh install
-          // that started on Clipboard/OCR) with no path saved yet. Unlike
-          // the startup path, this is a direct response to a live user
-          // click, so it's safe to push the result straight to the
-          // renderer via sendToMainWindow — no startup-race to sidestep.
-          if (!mergedSettings.textractorCliPath && process.platform === 'win32') {
-            const detected = runAutoDetectAndPersist({ store: this.store, textractorLauncher: this.textractorLauncher, tuhuaExePath: app.getPath('exe') });
-            this.windowManager.sendToMainWindow('textractor-cli-path-autodetected', detected);
-          }
-          // Textractor mode: always try to connect TCP as a secondary channel
-          // (CLI stdout is primary, but TCP works if "Start Server" extension is present)
-          const port = this.store.get('textractorPort') || 9251;
-          console.log(`[Tuhua] Textractor mode — connecting TCP to port ${port}`);
-          this.textractor.reconfigure(port);
-          // Notify renderer
-          setTimeout(() => {
-            this.windowManager.sendToMainWindow('textractor-status', 'reconnecting');
-          }, 300);
-        }
+        // v1.0.19: cambiar de método deja Tuhua EN PAUSA con el método nuevo
+        // preparado (ver _switchInputMethod).
+        await this._switchInputMethod(data.inputMethod, mergedSettings);
       }
 
       // v3.13.10: When source language changes and OCR is active, update the OCR engine.
@@ -714,7 +644,7 @@ class IpcHandlers {
     });
 
     ipcMain.handle('textractor-browse-cli', async () => {
-      const result = await dialog.showOpenDialog({
+      const result = await this._dialog('showOpenDialog', {
         title: mainT(this.store, 'dialog_browse_textractor_title'),
         filters: [
           { name: 'Executable', extensions: ['exe'] },
@@ -1061,7 +991,7 @@ class IpcHandlers {
     // mandar la que quisiera (ver ipc-path-policy.js).
     ipcMain.handle('import-glossary', async (event, { scope } = {}) => {
       try {
-        const picked = await dialog.showOpenDialog({
+        const picked = await this._dialog('showOpenDialog', {
           title: mainT(this.store, 'glossary_import'),
           filters: JSON_FILTERS,
           properties: ['openFile']
@@ -1094,7 +1024,7 @@ class IpcHandlers {
 
     ipcMain.handle('export-glossary', async (event, { scope } = {}) => {
       try {
-        const picked = await dialog.showSaveDialog({
+        const picked = await this._dialog('showSaveDialog', {
           title: mainT(this.store, 'glossary_export'),
           defaultPath: scope === 'profile' ? 'tuhua-glosario-perfil.json' : 'tuhua-glosario-global.json',
           filters: JSON_FILTERS
@@ -1372,7 +1302,7 @@ class IpcHandlers {
 
     ipcMain.handle('export-history', async () => {
       try {
-        const picked = await dialog.showSaveDialog({
+        const picked = await this._dialog('showSaveDialog', {
           title: mainT(this.store, 'history_export'),
           defaultPath: 'tuhua-historial.json',
           filters: JSON_FILTERS
@@ -1498,7 +1428,7 @@ class IpcHandlers {
       }
     });
 
-    ipcMain.handle('load-profile', (event, id) => {
+    ipcMain.handle('load-profile', async (event, id) => {
       const incoming = this.profileStore.getById(id);
       if (!incoming) return { success: false, error: 'Profile not found' };
 
@@ -1541,6 +1471,10 @@ class IpcHandlers {
       this.pipeline.replaceHistory(limitedHistory);
 
       this.profileStore.setActive(id);
+
+      // v1.0.19: el método del perfil se aplica de verdad, y queda en pausa
+      const loaded = this.store.get();
+      await this._switchInputMethod(loaded.inputMethod || 'textractor', loaded);
 
       return {
         success: true,
@@ -1789,6 +1723,31 @@ class IpcHandlers {
       }
     });
 
+    // ===== Atajos de teclado (v1.0.19) =====
+    // Se guardan sólo desde acá, tras comprobar que el sistema los entrega.
+    const shortcutState = () => ({ bindings: this.shortcutManager ? this.shortcutManager.getBindings() : {} });
+    ipcMain.handle('get-shortcuts', () => shortcutState());
+    ipcMain.handle('set-shortcut', (_event, { id, accelerator } = {}) => {
+      if (!this.shortcutManager) return { success: false, error: 'unknown', ...shortcutState() };
+      const result = this.shortcutManager.rebind(id, accelerator);
+      if (result.success) this.store.set('shortcuts', this.shortcutManager.getBindings());
+      return { ...result, ...shortcutState() };
+    });
+    ipcMain.handle('reset-shortcuts', () => {
+      if (this.shortcutManager) {
+        this.shortcutManager.suspend();
+        this.shortcutManager.setBindings(null);
+        this.shortcutManager.resume();
+        this.store.set('shortcuts', {});
+      }
+      return shortcutState();
+    });
+    ipcMain.handle('shortcuts-capture', (_event, capturing) => {
+      if (!this.shortcutManager) return;
+      if (capturing) this.shortcutManager.suspend();
+      else this.shortcutManager.resume();
+    });
+
     // v3.13.01: Set OCR engine (tesseract or paddle)
     // v3.13.116: extracted to _handleSetOcrEngine() (below) so the
     // reinitialize-when-active logic can be pinned by a test bank
@@ -1894,6 +1853,8 @@ class IpcHandlers {
         this.xuatServer.port = actualPort;
         await this.xuatServer.start();
         console.log(`[XUAT] Server started on port ${actualPort}`);
+        // v1.0.19: también vale para «Iniciar» del panel, no sólo para ▶
+        if (this.store.get('inputMethod') === 'xuat') this._setTranslationActive(true);
         return { success: true, port: actualPort };
       } catch (err) {
         console.error('[XUAT] Start error:', err.message);
@@ -1909,6 +1870,8 @@ class IpcHandlers {
         }
         await this.xuatServer.stop();
         console.log('[XUAT] Server stopped');
+        // v1.0.19: «Detener» del panel pausaba sólo la ventana
+        if (this.store.get('inputMethod') === 'xuat') this._setTranslationActive(false);
         return { success: true };
       } catch (err) {
         console.error('[XUAT] Stop error:', err.message);
@@ -1925,7 +1888,7 @@ class IpcHandlers {
 
     ipcMain.handle('xuat-select-game', async () => {
       try {
-        const result = await dialog.showOpenDialog({
+        const result = await this._dialog('showOpenDialog', {
           title: 'Select Unity Game Executable',
           properties: ['openFile'],
           filters: [
@@ -2158,6 +2121,8 @@ class IpcHandlers {
    * arrives from both stdout and TCP channels.
    */
   async _handleText(text, { force = false } = {}) {
+    // v1.0.19: la lectura tal cual, para que ↻ sepa si la pantalla cambió
+    const rawText = text;
     // v3.13.6x (LLM engine overhaul, Fase 7a): captured here, not lower —
     // the two builtin filters right below (angle-bracket removal, Japanese
     // quote extraction) both DESTROY the speaker's name on their way to
@@ -2240,6 +2205,7 @@ class IpcHandlers {
       // The heavy similarity dedup is done in ocr.js before emitting.
       // force=true (manual capture button) bypasses this — the user explicitly
       // asked to rescan, so an identical result must still reach the overlay.
+      this._lastOcrRawText = rawText;
       if (!force && this._lastOcrTextHash === textHash) {
         console.log(`[Tuhua] OCR exact duplicate skipped: "${text.substring(0, 30)}..."`);
         return;
@@ -2382,7 +2348,32 @@ class IpcHandlers {
    * reaches the main window's small preview panel via pipeline's own
    * 'translation' event (see index.js), never the floating overlay.
    */
+  /**
+   * v1.0.19: en modo OCR, ↻ primero vuelve a leer la región. Si salió otra
+   * cosa (típico: la línea no había terminado de aparecer), sigue el camino
+   * normal y devuelve true. Si es la misma, false: se retraduce la guardada.
+   */
+  async _rereadOcrRegion() {
+    if (this.store.get('inputMethod') !== 'ocr' || !this._ocrActive || !this._translationActive) return false;
+    if (!this.ocrService || !this.ocrService._isReady) return false;
+    try {
+      // si el ciclo automático está leyendo justo ahora, esperarlo un poco
+      for (let i = 0; i < 20 && this.ocrService._isBusy; i++) await new Promise((r) => setTimeout(r, 100));
+      const image = await this._captureScreenRegion();
+      if (!image) return false;
+      const result = await this.ocrService.recognize(image, { force: true, emit: false });
+      if (!result || !result.text || result.text === this._lastOcrRawText) return false;
+      console.log('[Tuhua] Retranslate: the screen has different text, translating it');
+      await this._handleText(result.text, { force: true });
+      return true;
+    } catch (err) {
+      console.warn('[Tuhua] Retranslate: could not re-read the screen:', err.message);
+      return false;
+    }
+  }
+
   async _retranslateCurrent() {
+    if (await this._rereadOcrRegion()) return;
     if (!this._lastHandledText) {
       console.log('[Tuhua] Retranslate requested but there is no last text yet — ignoring');
       return;
@@ -2949,6 +2940,7 @@ class IpcHandlers {
       'rename-profile', 'duplicate-profile',
       'validate-api-key',
       'ocr-capture', 'ocr-start', 'ocr-stop',
+      'get-shortcuts', 'set-shortcut', 'reset-shortcuts', 'shortcuts-capture',
       'ocr-toggle-scan',
       'textractor-browse-cli', 'textractor-clear-cli-path', 'textractor-launch',
       'list-game-processes', 'inspect-game', 'set-profile-game', 'find-profile-by-title', 'scan-known-games', 'get-textractor-auto-detect-result',

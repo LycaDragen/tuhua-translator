@@ -273,25 +273,26 @@ class XuatServer extends EventEmitter {
       }
       this._activeConnections.clear();
 
-      this.server.close(() => {
+      // v1.0.19: el temporizador es de ESTE servidor y se cancela al cerrar.
+      // Antes quedaba suelto: detener y volver a iniciar en menos de 3s hacía
+      // que cerrara el servidor nuevo.
+      const server = this.server;
+      let done = false;
+      const finish = (message) => {
+        if (done) return;
+        done = true;
+        clearTimeout(forceStop);
         this._running = false;
         this.server = null;
-        console.log('[XUAT] Translation server stopped');
+        console.log(message);
         this.emit('stopped');
         resolve();
-      });
+      };
+
+      server.close(() => finish('[XUAT] Translation server stopped'));
 
       // Force stop after 3 seconds if close still hangs
-      setTimeout(() => {
-        if (this._running && this.server) {
-          console.log('[XUAT] Force-stopping server after timeout');
-          this._running = false;
-          try { this.server.close(); } catch (e) { /* ignore */ }
-          this.server = null;
-          this.emit('stopped');
-          resolve();
-        }
-      }, 3000);
+      const forceStop = setTimeout(() => finish('[XUAT] Force-stopping server after timeout'), 3000);
     });
   }
 
