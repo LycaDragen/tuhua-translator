@@ -31,6 +31,9 @@ const promptPresets = require('../services/translation/prompt-presets');
 // renderer's own changeLanguage()/data-i18n machinery can't reach since
 // those dialogs are drawn by Electron itself, not the DOM.
 const translations = require('../../renderer/main/i18n.js');
+const { sinAjustesDelMain, esRutaDeRed } = require('./ipc-path-policy');
+
+const JSON_FILTERS = [{ name: 'JSON', extensions: ['json'] }, { name: 'All Files', extensions: ['*'] }];
 
 // v1.0.10: detección de cambio entre cuadros del OCR automático. Ver
 // _bitmapHasSignificantChange() para el porqué de cada número.
@@ -318,6 +321,8 @@ class IpcHandlers {
       if (typeof data !== 'object' || data === null) {
         return { success: false, error: 'Invalid settings data' };
       }
+      // v1.0.18: hay ajustes que sólo fija el proceso principal (ver ipc-path-policy.js)
+      data = sinAjustesDelMain(data);
 
       // Merge with existing settings instead of replacing
       const currentSettings = this.store.get();
@@ -939,7 +944,8 @@ class IpcHandlers {
       // field) feeds TextractorLauncher's pre-flight arch check. Absent
       // when the PID was typed by hand; the launcher's Level 2 in-flight
       // correction covers that case instead, no behavior change here.
-      const launched = this.textractorLauncher.launch(pid, { cliPath, gameExePath: gameExePath || undefined });
+      // v1.0.18: la pista sólo se lee (arquitectura), pero una ruta de red no se abre.
+      const launched = this.textractorLauncher.launch(pid, { cliPath, gameExePath: gameExePath && !esRutaDeRed(gameExePath) ? gameExePath : undefined });
       if (!launched) {
         return { success: false, error: 'Failed to launch TextractorCLI' };
       }
@@ -1050,8 +1056,18 @@ class IpcHandlers {
       return { success: true };
     });
 
-    ipcMain.handle('import-glossary', async (event, { filePath, scope } = {}) => {
+    // v1.0.18: el diálogo de archivos se abre ACÁ, no en la ventana. Antes el
+    // renderer pedía la ruta a un canal y se la devolvía a otro, así que podía
+    // mandar la que quisiera (ver ipc-path-policy.js).
+    ipcMain.handle('import-glossary', async (event, { scope } = {}) => {
       try {
+        const picked = await dialog.showOpenDialog({
+          title: mainT(this.store, 'glossary_import'),
+          filters: JSON_FILTERS,
+          properties: ['openFile']
+        });
+        if (picked.canceled || picked.filePaths.length === 0) return { canceled: true };
+        const filePath = picked.filePaths[0];
         if (scope === 'profile') {
           const active = this.profileStore.getActive();
           if (!active) return { success: false, error: 'No active profile' };
@@ -1076,8 +1092,15 @@ class IpcHandlers {
       }
     });
 
-    ipcMain.handle('export-glossary', async (event, { filePath, scope } = {}) => {
+    ipcMain.handle('export-glossary', async (event, { scope } = {}) => {
       try {
+        const picked = await dialog.showSaveDialog({
+          title: mainT(this.store, 'glossary_export'),
+          defaultPath: scope === 'profile' ? 'tuhua-glosario-perfil.json' : 'tuhua-glosario-global.json',
+          filters: JSON_FILTERS
+        });
+        if (picked.canceled || !picked.filePath) return { canceled: true };
+        const filePath = picked.filePath;
         if (scope === 'profile') {
           const active = this.profileStore.getActive();
           if (!active) return { success: false, error: 'No active profile' };
@@ -1091,43 +1114,6 @@ class IpcHandlers {
       } catch (e) {
         return { success: false, error: e.message };
       }
-    });
-
-    // v3.13.40-fix: glossary/history import-export used to prompt the user
-    // to TYPE a full file path (via showTextPrompt) — real feedback found
-    // this genuinely unclear (it was first read as "type a filename",
-    // not "type a full path", and even once understood, typing a path by
-    // hand instead of picking one is a worse experience than every other
-    // file-choosing flow in this app already has — see
-    // textractor-browse-cli just above, same dialog module). Generic
-    // save/open pickers, reused by glossary export, glossary import, and
-    // history export (three call sites already, the exact point this
-    // project's own convention treats a shared helper as earned rather
-    // than premature).
-    ipcMain.handle('browse-save-json', async (event, { title, defaultFileName } = {}) => {
-      const result = await dialog.showSaveDialog({
-        title: title || 'Export JSON',
-        defaultPath: defaultFileName || 'export.json',
-        filters: [
-          { name: 'JSON', extensions: ['json'] },
-          { name: 'All Files', extensions: ['*'] }
-        ]
-      });
-      if (result.canceled || !result.filePath) return { canceled: true, path: '' };
-      return { canceled: false, path: result.filePath };
-    });
-
-    ipcMain.handle('browse-open-json', async (event, { title } = {}) => {
-      const result = await dialog.showOpenDialog({
-        title: title || 'Import JSON',
-        filters: [
-          { name: 'JSON', extensions: ['json'] },
-          { name: 'All Files', extensions: ['*'] }
-        ],
-        properties: ['openFile']
-      });
-      if (result.canceled || result.filePaths.length === 0) return { canceled: true, path: '' };
-      return { canceled: false, path: result.filePaths[0] };
     });
 
     // ===== Regex Filter (v3.11.30) =====
@@ -1384,8 +1370,15 @@ class IpcHandlers {
       return { success: true };
     });
 
-    ipcMain.handle('export-history', async (event, filePath) => {
+    ipcMain.handle('export-history', async () => {
       try {
+        const picked = await dialog.showSaveDialog({
+          title: mainT(this.store, 'history_export'),
+          defaultPath: 'tuhua-historial.json',
+          filters: JSON_FILTERS
+        });
+        if (picked.canceled || !picked.filePath) return { canceled: true };
+        const filePath = picked.filePath;
         const history = this.pipeline.getHistory();
         fs.writeFileSync(filePath, JSON.stringify(history, null, 2), 'utf8');
         return { success: true, count: history.length };
@@ -1943,16 +1936,19 @@ class IpcHandlers {
         if (result.canceled || result.filePaths.length === 0) {
           return { canceled: true };
         }
+        // v1.0.18: detectar e instalar trabajan SÓLO sobre esta ruta
+        this._xuatSelectedExe = result.filePaths[0];
         return { canceled: false, filePath: result.filePaths[0] };
       } catch (err) {
         return { canceled: true, error: err.message };
       }
     });
 
-    ipcMain.handle('xuat-detect-game', async (event, exePath) => {
+    ipcMain.handle('xuat-detect-game', async () => {
       try {
-        if (typeof exePath !== 'string') {
-          return { isUnity: false, error: 'Invalid path' };
+        const exePath = this._xuatSelectedExe;
+        if (!exePath) {
+          return { isUnity: false, error: 'No game selected' };
         }
         const installer = new XuatInstaller();
         const result = installer.detectUnityGame(exePath);
@@ -1962,11 +1958,13 @@ class IpcHandlers {
       }
     });
 
-    ipcMain.handle('xuat-install-in-game', async (event, { exePath, port }) => {
+    ipcMain.handle('xuat-install-in-game', async (event, { port: requestedPort } = {}) => {
       try {
-        if (typeof exePath !== 'string') {
-          return { success: false, error: 'Invalid exe path' };
+        const exePath = this._xuatSelectedExe;
+        if (!exePath) {
+          return { success: false, error: 'No game selected' };
         }
+        const port = Number.isInteger(requestedPort) && requestedPort > 0 && requestedPort < 65536 ? requestedPort : undefined;
 
         const settings = this.store.get();
         // v3.11.17: Use XUAT-specific language settings, not global
@@ -2945,7 +2943,7 @@ class IpcHandlers {
       // v3.13.59 (Fase 4)
       'get-prompt-presets',
       'get-glossary', 'save-glossary', 'delete-glossary-entry',
-      'import-glossary', 'export-glossary', 'browse-save-json', 'browse-open-json',
+      'import-glossary', 'export-glossary',
       'get-history', 'clear-history', 'export-history', 'clear-context',
       'get-profiles', 'save-profile', 'create-profile', 'delete-profile', 'load-profile',
       'rename-profile', 'duplicate-profile',

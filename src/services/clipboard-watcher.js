@@ -20,6 +20,13 @@ class ClipboardWatcher extends EventEmitter {
     // v1.0.6: one-shot "absorb this without translating it" slot — see
     // ignoreNext() below.
     this._ignoreHash = null;
+    // v1.0.18: desde Electron 44 `clipboard.readText()` devuelve una Promise,
+    // así que leer es asíncrono. Tres cuidados: la siembra de start() termina
+    // antes de que el primer tick compare; dos ticks no se solapan; y una
+    // lectura que estaba en vuelo cuando se hizo stop() no emite nada.
+    this._generation = 0;
+    this._seeding = null;
+    this._busy = false;
     // v1.0.6: injectable reader — the only Electron dependency in this file,
     // so the bench (scripts/test-clipboard-watcher.js) can drive real start()/
     // _tick() calls against a fake clipboard instead of re-modelling them.
@@ -59,7 +66,11 @@ class ClipboardWatcher extends EventEmitter {
     // (see ipc-handlers.js's _retranslateCurrent). That trade is worth it
     // against re-translating a stale line on every ▶/⏸ toggle, on every
     // polling-interval change, and on every launch.
-    this.lastHash = this._currentHash();
+    const generation = ++this._generation;
+    this.lastHash = '';
+    this._seeding = this._currentHash().then((hash) => {
+      if (generation === this._generation) this.lastHash = hash;
+    });
 
     this.timer = setInterval(() => this._tick(), this.interval);
 
@@ -73,9 +84,9 @@ class ClipboardWatcher extends EventEmitter {
    * worst the next tick emits, exactly as before.
    * @private
    */
-  _currentHash() {
+  async _currentHash() {
     try {
-      const text = this._read();
+      const text = await this._read();
       return text ? hashText(text) : '';
     } catch (e) {
       return '';
@@ -100,9 +111,14 @@ class ClipboardWatcher extends EventEmitter {
    * sleeping on real timers.
    * @private
    */
-  _tick() {
+  async _tick() {
+    if (this._busy) return;
+    this._busy = true;
+    const generation = this._generation;
     try {
-      const text = this._read();
+      await this._seeding;
+      const text = await this._read();
+      if (generation !== this._generation) return; // hubo stop()/start() mientras se leía
       if (!text || text.length < 2) return;
 
       const hash = hashText(text);
@@ -123,10 +139,13 @@ class ClipboardWatcher extends EventEmitter {
       }
     } catch (e) {
       // Clipboard might be temporarily unavailable
+    } finally {
+      this._busy = false;
     }
   }
 
   stop() {
+    this._generation++; // invalida la siembra y cualquier lectura en vuelo
     if (this.timer) {
       clearInterval(this.timer);
       this.timer = null;

@@ -23,8 +23,6 @@ const ALLOWED_INVOKE_CHANNELS = new Set([
   'clear-context',
   'import-glossary',
   'export-glossary',
-  'browse-save-json',
-  'browse-open-json',
   'get-profiles',
   'save-profile',
   'create-profile',
@@ -186,29 +184,16 @@ const api = {
     if (typeof id !== 'string') throw new Error('Invalid entry ID');
     return secureInvoke('delete-glossary-entry', { id, scope });
   },
-  importGlossary: (filePath, scope = 'global') => {
-    if (typeof filePath !== 'string') throw new Error('Invalid file path');
-    return secureInvoke('import-glossary', { filePath, scope });
-  },
-  exportGlossary: (filePath, scope = 'global') => {
-    if (typeof filePath !== 'string') throw new Error('Invalid file path');
-    return secureInvoke('export-glossary', { filePath, scope });
-  },
-  // v3.13.40-fix: native file pickers, replacing the "type the full path"
-  // prompt() flow — real feedback found it unclear (read as "type just
-  // the filename" at first) and worse UX than every other file-choosing
-  // flow in the app already had (see textractorBrowseCli).
-  browseSaveFile: (options) => secureInvoke('browse-save-json', options || {}),
-  browseOpenFile: (options) => secureInvoke('browse-open-json', options || {}),
+  // v1.0.18: importar/exportar no reciben rutas — el proceso principal abre el
+  // diálogo de archivos dentro del mismo handler (ver ipc-path-policy.js).
+  importGlossary: (scope = 'global') => secureInvoke('import-glossary', { scope }),
+  exportGlossary: (scope = 'global') => secureInvoke('export-glossary', { scope }),
 
   // History
   getHistory: () => secureInvoke('get-history'),
   clearHistory: () => secureInvoke('clear-history'),
   clearContext: () => secureInvoke('clear-context'),
-  exportHistory: (filePath) => {
-    if (typeof filePath !== 'string') throw new Error('Invalid file path');
-    return secureInvoke('export-history', filePath);
-  },
+  exportHistory: () => secureInvoke('export-history'),
 
   // Profiles (v3.13.40: keyed by id, not name — id is what makes rename possible)
   getProfiles: () => secureInvoke('get-profiles'),
@@ -354,8 +339,9 @@ const api = {
   xuatStopServer: () => secureInvoke('xuat-stop-server'),
   xuatGetStatus: () => secureInvoke('xuat-get-status'),
   xuatSelectGame: () => secureInvoke('xuat-select-game'),
-  xuatDetectGame: (exePath) => secureInvoke('xuat-detect-game', exePath),
-  xuatInstallInGame: (exePath, port) => secureInvoke('xuat-install-in-game', { exePath, port }),
+  // v1.0.18: actúan sobre el juego elegido con xuatSelectGame
+  xuatDetectGame: () => secureInvoke('xuat-detect-game'),
+  xuatInstallInGame: (port) => secureInvoke('xuat-install-in-game', { port }),
   xuatTestEndpoint: () => secureInvoke('xuat-test-endpoint'),
   xuatUpdateLanguage: (sourceLang, targetLang) => {
     if (typeof sourceLang !== 'string' || typeof targetLang !== 'string') {

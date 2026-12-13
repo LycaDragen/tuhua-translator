@@ -2,5 +2,12 @@ allowBuilds:
   electron: true
   tesseract.js: true
   onnxruntime-node: true
+  # Dependencia de electron-builder 26 para el formato Squirrel, que no usamos: su script no corre.
+  electron-winstaller: false
 nodeLinker: hoisted
 shamefullyHoist: true
+
+# cross-spawn < 7.1 (crítico: inyección de comandos en Windows al lanzar .bat) llega sólo a
+# través de electron-builder, que todavía no pide la versión parcheada. Quitar cuando lo haga.
+overrides:
+  cross-spawn: "^7.1.1"

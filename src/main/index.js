@@ -28,7 +28,12 @@ const llmProviders = require('../services/translation/llm-providers');
 const promptPresets = require('../services/translation/prompt-presets');
 const { runAutoDetectAndPersist } = require('../services/textractor-path-detect');
 const UpdateChecker = require('../services/update-checker');
-const { decidirCapturaLinux, aplicarCapturaX11 } = require('./linux-capture');
+const { decidirCapturaLinux, aplicarCapturaX11, relanzarEnX11SiHaceFalta } = require('./linux-capture');
+
+// v1.0.18: en una sesión Wayland hay que arrancar en XWayland (ver linux-capture.js).
+// Va primero de todo: el proceso que se va a relanzar no debe tomar el candado de
+// instancia única ni abrir ventanas.
+if (relanzarEnX11SiHaceFalta(app)) return;
 
 // v1.0.14: reutilizar conexiones HTTP(S) — Electron 28 (Node 18) abre una nueva por llamada.
 // Ver src/services/http-keepalive.js. Va antes de cualquier pedido de red.

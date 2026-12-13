@@ -1,6 +1,6 @@
 {
   "name": "tuhua-translator",
-  "version": "1.0.17",
+  "version": "1.0.18",
   "productName": "Tuhua Translator",
   "description": "Tuhua Translator - Free, source-available Visual Novel Translator",
   "main": "src/main/index.js",
@@ -72,7 +72,8 @@
     "test:i18n-placeholders": "node scripts/test-i18n-placeholders.js",
     "test:capture-area-i18n": "node scripts/test-capture-area-i18n.js",
     "test:license-wording": "node scripts/test-license-wording.js",
-    "test:public-hygiene": "node scripts/test-public-hygiene.js"
+    "test:public-hygiene": "node scripts/test-public-hygiene.js",
+    "test:ipc-path-policy": "node scripts/test-ipc-path-policy.js"
   },
   "author": {
     "name": "Lyca",
@@ -116,8 +117,8 @@
     "onnxruntime-node": "^1.17.0"
   },
   "devDependencies": {
-    "electron": "^28.0.0",
-    "electron-builder": "^24.9.0"
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
   },
   "build": {
     "appId": "com.tuhua.translator",
