@@ -696,6 +696,110 @@
             }, 2500);
         }
 
+        // ===== ATAJOS (v1.0.19) =====
+        // El proceso principal los registra y decide si una combinación sirve;
+        // la ventana sólo los muestra y lee las teclas nuevas.
+        let shortcutBindings = null;
+        let capturingShortcut = null;
+        const SHORTCUT_NAMES = {
+            'main-window': 'shortcut_main_window', overlays: 'shortcut_overlays', 'click-through': 'shortcut_click_through',
+            retranslate: 'shortcut_retranslate', opacity: 'shortcut_opacity', 'ocr-capture': 'shortcut_ocr_capture'
+        };
+
+        const shortcutLabel = (accelerator) => (accelerator || '').replace('CommandOrControl', 'Ctrl');
+
+        /** La combinación que describe un keydown, o '' si sólo hay modificadores. */
+        function acceleratorFromEvent(e) {
+            const named = { Space: 'Space', Insert: 'Insert', Home: 'Home', End: 'End', PageUp: 'PageUp', PageDown: 'PageDown', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right' };
+            let key = '';
+            // la letra que dice el teclado; si no es una (AltGr, Alt+número), la tecla física
+            if (/^[a-z0-9]$/i.test(e.key)) key = e.key.toUpperCase();
+            else if (/^Key[A-Z]$/.test(e.code)) key = e.code.slice(3);
+            else if (/^Digit[0-9]$/.test(e.code)) key = e.code.slice(5);
+            else if (/^F([1-9]|1[0-2])$/.test(e.code)) key = e.code;
+            else if (named[e.code]) key = named[e.code];
+            if (!key) return '';
+            return [e.ctrlKey && 'CommandOrControl', e.altKey && 'Alt', e.shiftKey && 'Shift', key].filter(Boolean).join('+');
+        }
+
+        function renderShortcuts() {
+            const t = translations[currentLang] || translations['en'];
+            document.querySelectorAll('[data-shortcut]').forEach(el => {
+                const id = el.getAttribute('data-shortcut');
+                if (id === capturingShortcut) { el.textContent = t.shortcut_press || 'Pulsa las teclas…'; return; }
+                if (!shortcutBindings) return;
+                el.textContent = shortcutLabel(shortcutBindings[id]) || t.shortcut_off || 'Desactivado';
+            });
+            const desc = document.getElementById('click-through-desc');
+            if (desc && t.click_through_desc) {
+                const current = shortcutBindings ? shortcutBindings['click-through'] : 'CommandOrControl+Shift+M';
+                desc.textContent = t.click_through_desc.replace('{key}', shortcutLabel(current) || '—');
+            }
+        }
+
+        async function loadShortcuts() {
+            const state = await api.getShortcuts();
+            shortcutBindings = state && state.bindings;
+            renderShortcuts();
+        }
+
+        async function endShortcutCapture() {
+            if (!capturingShortcut) return;
+            capturingShortcut = null;
+            document.removeEventListener('keydown', onShortcutKey, true);
+            await api.shortcutsCapture(false);
+            renderShortcuts();
+        }
+
+        async function startShortcutCapture(id) {
+            await endShortcutCapture();
+            capturingShortcut = id;
+            // sin esto, pulsar un atajo ya registrado lo ejecutaría en vez de leerlo
+            await api.shortcutsCapture(true);
+            document.addEventListener('keydown', onShortcutKey, true);
+            renderShortcuts();
+        }
+
+        async function onShortcutKey(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (e.key === 'Escape') return endShortcutCapture();
+            const off = (e.key === 'Delete' || e.key === 'Backspace') && !e.ctrlKey && !e.altKey;
+            const accelerator = off ? '' : acceleratorFromEvent(e);
+            if (!off && !accelerator) return;
+            const id = capturingShortcut;
+            await endShortcutCapture();
+            const result = await api.setShortcut(id, accelerator);
+            shortcutBindings = result.bindings;
+            renderShortcuts();
+            if (result.success) return;
+            if (result.error === 'duplicate') {
+                showToast(() => tt('shortcut_duplicate', 'Esa combinación ya la usa: {name}', { name: tt(SHORTCUT_NAMES[result.conflictWith], result.conflictWith) }));
+            } else if (result.error === 'taken') {
+                showToast(() => tt('shortcut_taken', 'Otro programa está usando esa combinación.'));
+            } else {
+                showToast(() => tt('shortcut_invalid', 'Usa Ctrl o Alt con una tecla, o una tecla F.'));
+            }
+        }
+
+        async function resetShortcuts() {
+            await endShortcutCapture();
+            const state = await api.resetShortcuts();
+            shortcutBindings = state && state.bindings;
+            renderShortcuts();
+        }
+
+        function initShortcutEditor() {
+            document.querySelectorAll('[data-shortcut]').forEach(el => {
+                const start = () => startShortcutCapture(el.getAttribute('data-shortcut'));
+                el.addEventListener('click', start);
+                el.addEventListener('keydown', (e) => { if (!capturingShortcut && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); start(); } });
+            });
+            // si la ventana pierde el foco, no dejar los atajos apagados
+            window.addEventListener('blur', endShortcutCapture);
+            loadShortcuts();
+        }
+
         // ===== LANGUAGE =====
         // v3.13.103: extracted from changeLanguage() so any function that
         // injects fresh HTML (via innerHTML/template strings) after the
@@ -734,6 +838,7 @@
             currentLang = lang;
             const t = translations[lang] || translations['en'];
             applyI18nTo(document);
+            renderShortcuts();
 
             // Update language selector options (native name + translated name)
             const FLAGS = { auto: '🌐', ja: '🇯🇵', en: '🇺🇸', es: '🇪🇸', zh: '🇨🇳', lzh: '📜', ko: '🇰🇷', ru: '🇷🇺', pt: '🇧🇷', fr: '🇫🇷', de: '🇩🇪', it: '🇮🇹', ar: '🇸🇦', th: '🇹🇭', vi: '🇻🇳', id: '🇮🇩', tr: '🇹🇷', nl: '🇳🇱', pl: '🇵🇱', uk: '🇺🇦', hi: '🇮🇳' };
@@ -1369,6 +1474,14 @@
             // Stop OCR session if switching away from OCR mode
             if (method !== 'ocr' && ocrSessionActive) {
                 stopOcrSession();
+            }
+            // v1.0.19: cambiar de método deja Tuhua en pausa (el proceso
+            // principal ya detuvo lo anterior); el botón tiene que decirlo.
+            // La hidratación de init() no cuenta: ahí no cambia el usuario.
+            if (inputMethodInitialized && !hydratingLanguages && previousInputMethod && previousInputMethod !== method) {
+                translationActive = false;
+                ocrSessionActive = false;
+                updateToggleUI();
             }
             // v3.13.50: mirror what the backend now does on this same
             // switch (see the OCR branch of save-settings' input-method
@@ -3427,6 +3540,9 @@
             try {
                 const result = await api.loadProfile(id);
                 if (result.success) {
+                    // v1.0.19: el perfil llega en pausa (ver load-profile)
+                    translationActive = false;
+                    ocrSessionActive = false;
                     activeProfileId = result.activeProfileId || id;
                     // v3.10.8: Clear staged changes when switching profiles
                     // (init() re-reads from backend, so staged changes are discarded)
@@ -3715,6 +3831,7 @@
                         if (!result.success) {
                             // Failed to start — revert toggle state
                             translationActive = false;
+                            api.saveSettings({ translationActive: false });
                             updateToggleUI();
                             showToast(() => tt('xuat_start_error', 'Error al iniciar servidor XUAT: {error}', { error: result.error || tt('cli_unknown_error', 'Desconocido') }));
                         } else {
@@ -3722,6 +3839,7 @@
                         }
                     }).catch(err => {
                         translationActive = false;
+                        api.saveSettings({ translationActive: false });
                         updateToggleUI();
                         showToast(() => tt('toast_error_generic', 'Error: {error}', { error: err.message }));
                     });
@@ -6345,4 +6463,5 @@
         // listeners would stack up on every init() re-run otherwise.
         registerIpcListeners();
         setupSidebarResize();
+        initShortcutEditor();
         init();

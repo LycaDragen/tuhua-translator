@@ -582,7 +582,7 @@ class OcrService extends EventEmitter {
 
       this._lastEmittedText = text;
       log.info(`[OCR/Paddle] Recognized text (${(result.confidence * 100).toFixed(1)}%): "${text.substring(0, 80)}"`);
-      this.emit('text', text, { force: !!options.force });
+      if (options.emit !== false) this.emit('text', text, { force: !!options.force });
       this.emit('status', 'ready');
       return { text, confidence: result.confidence, regions: result.regions, regionStages: result.regionStages, recModel: result.recModel, detGeometry: result.detGeometry, detectedBoxes: result.detectedBoxes };
     } catch (err) {
@@ -797,7 +797,7 @@ class OcrService extends EventEmitter {
       this._lastEmittedText = text;
       log.info(`[OCR] Recognized text (${confidence.toFixed(1)}% confidence): "${text.substring(0, 80)}"`);
       this._trackTesseractQualityAndMaybeAdvise(confidence, true);
-      this.emit('text', text, { force: !!options.force });
+      if (options.emit !== false) this.emit('text', text, { force: !!options.force });
 
       this.emit('status', 'ready');
       return { text, confidence, wordStats };
@@ -1683,11 +1683,12 @@ class OcrService extends EventEmitter {
    * trae más texto (traducir es obligatorio). Con diálogo que se revela de a
    * poco, el parcial gana y lo completo no se traduce nunca.
    *
-   * Se pide crecimiento SUSTANCIAL (+20% de caracteres) y no cualquiera: una
-   * relectura de la misma línea con un caracter de ruido pegado al final
-   * ("…uncomfortable." → "…uncomfortable. 3") sigue siendo la misma línea y
-   * tiene que seguir descartándose, que es para lo que la regla de prefijo
-   * existía.
+   * v1.0.19: basta con DOS LETRAS nuevas sobre el mismo principio. Antes se
+   * pedía un +20% de caracteres, y una línea a la que le faltaban las últimas
+   * palabras (crece un 5-15%) quedaba traducida a medias para siempre. El
+   * ruido sigue fuera: una relectura con un dígito o un símbolo pegado al
+   * final no suma letras. Como el texto anterior pasa a ser el nuevo, una
+   * lectura que parpadea entre dos formas se traduce de más una sola vez.
    *
    * @param {string} newText
    * @param {string} lastText
@@ -1698,15 +1699,20 @@ class OcrService extends EventEmitter {
 
     const newWords = newText.toLowerCase().split(/\s+/).filter((w) => w.length > 0);
     const lastWords = lastText.toLowerCase().split(/\s+/).filter((w) => w.length > 0);
-    if (newWords.length <= lastWords.length) return false;
+    if (!lastWords.length || newWords.length < lastWords.length) return false;
 
-    // Todas las palabras del anterior tienen que estar, en orden, al principio
-    // del nuevo: si no, no es la misma línea completándose sino otra distinta.
-    for (let i = 0; i < lastWords.length; i++) {
+    // Todas las palabras del anterior menos la última tienen que estar, en
+    // orden, al principio del nuevo: si no, es otra línea distinta.
+    const end = lastWords.length - 1;
+    for (let i = 0; i < end; i++) {
       if (newWords[i] !== lastWords[i]) return false;
     }
+    // La última puede haberse leído a medio dibujar ("and g" → "and got"),
+    // con la letra final mal reconocida.
+    if (!newWords[end].startsWith(lastWords[end].slice(0, -1))) return false;
 
-    return newText.length >= lastText.length * 1.2;
+    const letters = (t) => (t.match(/\p{L}/gu) || []).length;
+    return letters(newText) - letters(lastText) >= 2;
   }
 
   /**

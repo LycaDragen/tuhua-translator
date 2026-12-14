@@ -19,8 +19,9 @@ const dialogo = { abrir: null, guardar: null };
 const fakeElectron = {
   ipcMain: { handle: (ch, fn) => { handlers[ch] = fn; }, on: () => {}, removeHandler: () => {}, removeAllListeners: () => {} },
   dialog: {
-    showOpenDialog: async () => (dialogo.abrir ? { canceled: false, filePaths: [dialogo.abrir] } : { canceled: true, filePaths: [] }),
-    showSaveDialog: async () => (dialogo.guardar ? { canceled: false, filePath: dialogo.guardar } : { canceled: true })
+    // v1.0.19: con ventana principal llegan (padre, opciones); sin ella, (opciones)
+    showOpenDialog: async (a, b) => { dialogo.padre = b ? a : null; return dialogo.abrir ? { canceled: false, filePaths: [dialogo.abrir] } : { canceled: true, filePaths: [] }; },
+    showSaveDialog: async (a, b) => { dialogo.padre = b ? a : null; return dialogo.guardar ? { canceled: false, filePath: dialogo.guardar } : { canceled: true }; }
   },
   app: { getPath: () => os.tmpdir(), getVersion: () => '0', getFileIcon: async () => null },
   shell: {}, desktopCapturer: {}, Menu: {}, screen: {}, clipboard: {}, nativeImage: {}, BrowserWindow: function () {}
@@ -118,5 +119,24 @@ check('una-ruta-de-red-se-rechaza-antes-de-abrirla', () => {
   const r = ['\\\\servidor\\recurso\\TextractorCLI.exe', '//servidor/recurso/TextractorCLI.exe', '"\\\\servidor\\x\\TextractorCLI.exe"'].map(validar);
   return { pass: r.every((x) => !x.valid && x.messageKey === 'val_network_path'), actual: r.map((x) => x.messageKey) };
 });
+
+check('los-dialogos-salen-con-la-ventana-principal-como-padre', async () => {
+  const ventana = { isDestroyed: () => false, isVisible: () => true };
+  const antes = h.windowManager;
+  h.windowManager = new Proxy({ mainWindow: ventana }, { get: (t, p) => (p in t ? t[p] : nada()) });
+  dialogo.abrir = null; dialogo.guardar = null;
+  const padres = [];
+  for (const [canal, arg] of [['import-glossary', { scope: 'global' }], ['export-glossary', { scope: 'global' }], ['export-history'], ['xuat-select-game'], ['textractor-browse-cli']]) {
+    dialogo.padre = undefined;
+    await handlers[canal]({}, arg);
+    padres.push([canal, dialogo.padre === ventana]);
+  }
+  ventana.isVisible = () => false; // oculta en la bandeja: sin padre, o el diálogo no se vería
+  dialogo.padre = undefined;
+  await handlers['export-history']({});
+  const oculta = dialogo.padre === null;
+  h.windowManager = antes;
+  return { pass: padres.every((p) => p[1]) && oculta, actual: { padres, oculta } };
+}, 'Sin padre, en un equipo con dos monitores el diálogo podía abrirse en el otro.');
 
 run('ipc path policy bench', CHECKS);

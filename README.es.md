@@ -179,6 +179,8 @@ La memoria de traducción almacena pares de traducciones previas y los reutiliza
 | `Ctrl+Shift+O` | Ciclar la opacidad del overlay |
 | `Ctrl+Shift+S` | Captura de OCR inmediata (sólo con OCR activo) |
 
+Son los atajos de fábrica: cada uno se cambia o desactiva desde la tarjeta **Atajos** (clic y pulsar las teclas nuevas; Supr lo desactiva). En juegos Ren'Py, mantener `Ctrl` salta el texto: conviene usar `Alt` o una tecla F.
+
 ---
 
 ## 🛠️ Tecnologías

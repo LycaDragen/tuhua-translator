@@ -14,7 +14,7 @@
  *  - Ajustes: los de MAIN_OWNED_SETTINGS los fija sólo el proceso principal
  *    (XUAT escribe dentro de la carpeta del juego conectado).
  */
-const MAIN_OWNED_SETTINGS = ['xuatConnectedPath', 'xuatConnectedGame'];
+const MAIN_OWNED_SETTINGS = ['xuatConnectedPath', 'xuatConnectedGame', 'shortcuts'];
 
 /** Copia de `data` sin las claves que la ventana no puede escribir. */
 function sinAjustesDelMain(data) {
