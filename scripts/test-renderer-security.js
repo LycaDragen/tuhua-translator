@@ -181,4 +181,102 @@ check('cada-ventana-conserva-contextIsolation-sandbox-y-sin-nodeIntegration', ()
   return { pass: ok, actual: r };
 }, 'La auditoría lo señaló como punto a favor. Una ventana nueva copiada sin una de estas líneas la perdería sin avisar.');
 
+// ─── 4. Content-Security-Policy en cada ventana ──────────────────────────
+// Segunda barrera tras el aislamiento: si algún día se cuela HTML o script en
+// una ventana, que no pueda cargar código de afuera ni mandar datos a ninguna
+// parte. Las páginas se cargan con loadFile, así que la etiqueta <meta> basta
+// (frame-ancestors no vale en <meta> y no se usa). Todas las ventanas llevan
+// scripts y estilos inline, por eso 'unsafe-inline'; lo que se gana es bloquear
+// otros orígenes, red (fetch/XHR/WebSocket), <object>, <base> y formularios.
+const VENTANAS_CON_CSP = [
+  'renderer/main/index.html',
+  'renderer/output-overlay/index.html',
+  'renderer/input-overlay/index.html',
+  'renderer/capture-area/index.html',
+  'renderer/word-save-prompt/index.html'
+];
+const CSP_RE = /<meta\s+http-equiv="Content-Security-Policy"\s+content="([^"]*)">/;
+/** Directivas de la etiqueta CSP de un HTML como { nombre: valor }, o null si no la tiene. */
+function cspDe(rel) {
+  const m = leer(...rel.split('/')).match(CSP_RE);
+  if (!m) return null;
+  const out = {};
+  for (const parte of m[1].split(';')) {
+    const t = parte.trim();
+    if (!t) continue;
+    const i = t.indexOf(' ');
+    out[i < 0 ? t : t.slice(0, i)] = i < 0 ? '' : t.slice(i + 1).trim();
+  }
+  return out;
+}
+
+check('toda-ventana-de-la-app-esta-en-la-lista-de-CSP', () => {
+  const reales = htmlsDelRenderer().map((f) => f.split(path.sep).join('/')).sort();
+  return { pass: JSON.stringify(reales) === JSON.stringify([...VENTANAS_CON_CSP].sort()), actual: reales };
+}, 'Una ventana nueva tiene que entrar a esta lista y llevar su etiqueta; si no, nace sin la segunda barrera.');
+
+check('cada-ventana-tiene-CSP-con-connect-src-y-object-src-en-none', () => {
+  const mal = [];
+  for (const f of VENTANAS_CON_CSP) {
+    const d = cspDe(f);
+    if (!d) { mal.push(f + ': sin etiqueta'); continue; }
+    for (const [k, v] of [['default-src', "'none'"], ['connect-src', "'none'"], ['object-src', "'none'"], ['base-uri', "'none'"], ['form-action', "'none'"]]) {
+      if (d[k] !== v) mal.push(`${f}: ${k} = ${d[k]}`);
+    }
+  }
+  return { pass: mal.length === 0, actual: mal };
+});
+
+check('la-etiqueta-CSP-va-antes-de-cualquier-script-estilo-o-recurso', () => {
+  // Una CSP en <meta> sólo vale para lo que viene DESPUÉS de ella.
+  const mal = [];
+  for (const f of VENTANAS_CON_CSP) {
+    const h = leer(...f.split('/')).replace(/<!--[\s\S]*?-->/g, (c) => ' '.repeat(c.length));
+    const pos = h.search(CSP_RE);
+    const primero = h.search(/<(script|style|link|img|iframe|base)\b/i);
+    if (pos < 0 || (primero >= 0 && primero < pos)) mal.push(f);
+  }
+  return { pass: mal.length === 0, actual: mal };
+});
+
+check('la-CSP-no-abre-comodines-ni-unsafe-eval', () => {
+  const mal = [];
+  for (const f of VENTANAS_CON_CSP) {
+    const d = cspDe(f) || {};
+    for (const [k, v] of Object.entries(d)) {
+      if (/'unsafe-eval'/.test(v)) mal.push(`${f}: ${k} permite 'unsafe-eval'`);
+      if (/(^|\s)(\*|https?:?|wss?:?)(\s|$)/.test(v)) mal.push(`${f}: ${k} abre un comodín (${v})`);
+      if (/'wasm-unsafe-eval'/.test(v)) mal.push(`${f}: ${k} permite wasm`);
+    }
+  }
+  return { pass: mal.length === 0, actual: mal };
+});
+
+check('sólo-la-ventana-principal-carga-imágenes-remotas-y-sólo-de-t.vndb.org', () => {
+  const mal = [];
+  for (const f of VENTANAS_CON_CSP) {
+    const img = (cspDe(f) || {})['img-src'] || '';
+    const remotos = img.split(/\s+/).filter((x) => /^https?:/.test(x));
+    const esperado = f === 'renderer/main/index.html' ? ['https://t.vndb.org'] : [];
+    if (JSON.stringify(remotos) !== JSON.stringify(esperado)) mal.push(`${f}: img-src remotos = ${JSON.stringify(remotos)}`);
+  }
+  return { pass: mal.length === 0, actual: mal };
+}, 'Las portadas de VNDB son lo único remoto que muestra la app; las demás ventanas no muestran imágenes de afuera.');
+
+check('PREMISA-el-renderer-no-hace-red-por-su-cuenta', () => {
+  // connect-src 'none' sólo es correcto mientras nada del renderer use red directa:
+  // todo va por IPC. Si esto falla, hay que decidir a conciencia qué origen abrir.
+  const usos = [];
+  const fuentes = [...VENTANAS_CON_CSP, 'renderer/main/renderer.js', 'renderer/main/i18n.js', 'src/services/badge-state.js'];
+  for (const f of fuentes) {
+    const txt = leer(...f.split('/'))
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/(^|[^:'"`])\/\/[^\n]*/g, '$1');
+    const re = /\b(fetch\s*\(|new\s+XMLHttpRequest|new\s+WebSocket|new\s+EventSource|navigator\.sendBeacon|new\s+Worker\s*\()/g;
+    for (const m of txt.matchAll(re)) usos.push(`${f}: ${m[0]}`);
+  }
+  return { pass: usos.length === 0, actual: usos };
+});
+
 run('renderer security bench', CHECKS);
