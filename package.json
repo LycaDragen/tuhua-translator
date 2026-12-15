@@ -74,7 +74,8 @@
     "test:capture-area-i18n": "node scripts/test-capture-area-i18n.js",
     "test:license-wording": "node scripts/test-license-wording.js",
     "test:public-hygiene": "node scripts/test-public-hygiene.js",
-    "test:ipc-path-policy": "node scripts/test-ipc-path-policy.js"
+    "test:ipc-path-policy": "node scripts/test-ipc-path-policy.js",
+    "test:secret-settings": "node scripts/test-secret-settings.js"
   },
   "author": {
     "name": "Lyca",

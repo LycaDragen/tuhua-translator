@@ -4,11 +4,12 @@
  * Free, source-available Visual Novel Translator (CC BY-NC 4.0)
  * No paywalls, no feature gates — everything is free.
  */
-const { app, BrowserWindow, Menu } = require('electron');
+const { app, BrowserWindow, Menu, safeStorage } = require('electron');
 const Store = require('electron-store');
 const log = require('electron-log');
 const path = require('path');
 const { redactFileTransform } = require('../services/log-redact');
+const { createSecretCodec, storeSerializers, migratePlaintextSecrets } = require('./secret-settings');
 
 const WindowManager = require('./window-manager');
 const IpcHandlers = require('./ipc-handlers');
@@ -158,8 +159,13 @@ app.whenReady().then(() => {
   // built separately below and untouched by this.
   Menu.setApplicationMenu(null);
 
-  // Initialize store with defaults
+  // Initialize store with defaults.
+  // v1.0.20: las API keys se cifran en disco con safeStorage (ver
+  // secret-settings.js). safeStorage recién está listo después de `ready`,
+  // que es justo donde estamos.
+  const secretCodec = createSecretCodec(safeStorage, log);
   store = new Store({
+    ...storeSerializers(secretCodec),
     defaults: {
       engine: 'google-free',
       sourceLang: 'auto',
@@ -276,6 +282,13 @@ app.whenReady().then(() => {
       skippedUpdateVersion: ''
     }
   });
+
+  // v1.0.20: una instalación anterior tiene las keys en texto plano. Esta
+  // escritura las deja cifradas; si safeStorage no está disponible no hace
+  // nada y las keys siguen funcionando como antes.
+  if (migratePlaintextSecrets(store, secretCodec)) {
+    log.info('API keys guardadas migradas a almacenamiento cifrado.');
+  }
 
   // v3.13.40 (profiles Phase 1, steps 3-4): glossary and profileStore are
   // constructed BEFORE the settings snapshot below is captured, and the
