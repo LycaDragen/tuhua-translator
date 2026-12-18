@@ -1,6 +1,6 @@
 {
   "name": "tuhua-translator",
-  "version": "1.0.20",
+  "version": "1.0.21",
   "productName": "Tuhua Translator",
   "description": "Tuhua Translator - Free, source-available Visual Novel Translator",
   "main": "src/main/index.js",

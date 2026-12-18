@@ -135,6 +135,9 @@ Con DeepL puedes controlar el nivel de formalidad de la traducción, ideal para 
 - Preferir formal
 - Preferir informal
 
+### Dónde se guardan tus API keys
+Las API keys (DeepL, OpenAI y las de los demás proveedores LLM) se guardan **cifradas** en `config.json`, con el almacén seguro del sistema (DPAPI en Windows, Llavero en macOS, el llavero del escritorio en Linux). Las keys de una versión anterior se cifran solas la primera vez que se abre Tuhua 1.0.21 o posterior. Si copias la configuración a otra PC u otro usuario, las keys quedan vacías y hay que escribirlas de nuevo, y una versión anterior a la 1.0.21 no puede leer las keys cifradas. Si el sistema no tiene almacén seguro disponible, las keys se guardan como antes.
+
 ### Documentación técnica
 
 También disponible en inglés: [`docs/en/`](docs/en/).
@@ -203,6 +206,7 @@ tuhua-translator/
 │   │   ├── ipc-handlers.js      # Manejadores IPC
 │   │   ├── window-manager.js    # Gestión de ventanas
 │   │   ├── tray.js              # Bandeja del sistema
+│   │   ├── secret-settings.js   # Cifra las API keys en disco (safeStorage)
 │   │   └── shortcuts.js         # Atajos globales
 │   ├── preload/                 # Scripts de precarga (seguridad IPC)
 │   │   ├── main-preload.js

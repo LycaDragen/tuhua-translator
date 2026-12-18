@@ -1,6 +1,6 @@
 # Changelog
 
-## [Sin publicar]
+## [1.0.21] — Las API keys se guardan cifradas
 
 ### Seguridad
 
@@ -9,6 +9,16 @@
   del escritorio en Linux). Las keys de una instalación anterior se cifran solas al abrir Tuhua.
   Si el sistema no tiene cifrado disponible, se guardan como antes. Si copias la configuración a otra PC u
   otro usuario, las keys quedan vacías y hay que volver a escribirlas.
+- **Volver a una versión anterior a la 1.0.21** deja las keys ilegibles para esa versión: hay que escribirlas de
+  nuevo.
+
+### Interno
+
+- `scripts/test-secret-settings.js` fija el formato (`enc:v1:`), la migración desde texto plano, el caso sin
+  cifrado disponible y el de una key que no se puede descifrar.
+- Electron 45 marca como obsoletas las funciones síncronas de `safeStorage` (`encryptString`, `decryptString`,
+  `isEncryptionAvailable`) y avisa en el log. Funcionan, pero hay que migrarlas antes de que Electron las
+  quite; electron-store serializa de forma síncrona, así que no es un cambio trivial.
 
 ## [1.0.20] — Política de seguridad de contenido (CSP) en las cinco ventanas
 
