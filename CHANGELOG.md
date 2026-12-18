@@ -1,5 +1,15 @@
 # Changelog
 
+## [Sin publicar]
+
+### Seguridad
+
+- **Las API keys se guardan cifradas.** DeepL, OpenAI y las keys de cada proveedor LLM ya no quedan en texto
+  plano en `config.json`: se cifran con el almacén del sistema (DPAPI en Windows, Llavero en macOS, el llavero
+  del escritorio en Linux). Las keys de una instalación anterior se cifran solas al abrir Tuhua.
+  Si el sistema no tiene cifrado disponible, se guardan como antes. Si copias la configuración a otra PC u
+  otro usuario, las keys quedan vacías y hay que volver a escribirlas.
+
 ## [1.0.20] — Política de seguridad de contenido (CSP) en las cinco ventanas
 
 ### Seguridad
