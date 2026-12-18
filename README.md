@@ -135,6 +135,9 @@ With DeepL you can control how formal the translation is, which is ideal for Jap
 - Prefer formal
 - Prefer informal
 
+### Where your API keys are stored
+API keys (DeepL, OpenAI and the other LLM providers) are saved **encrypted** in `config.json` using the system's secure storage (DPAPI on Windows, Keychain on macOS, the desktop keyring on Linux). Keys from an earlier version are encrypted automatically the first time Tuhua 1.0.21 or later opens. Copying the configuration to another PC or user leaves the keys empty (they have to be typed again), and a version older than 1.0.21 can't read encrypted keys. Without secure storage on the system, keys are saved as before.
+
 ### Technical documentation
 
 | Document | Contents |
@@ -203,6 +206,7 @@ tuhua-translator/
 │   │   ├── ipc-handlers.js      # IPC handlers
 │   │   ├── window-manager.js    # Window management
 │   │   ├── tray.js              # System tray
+│   │   ├── secret-settings.js   # Encrypts API keys at rest (safeStorage)
 │   │   └── shortcuts.js         # Global shortcuts
 │   ├── preload/                 # Preload scripts (IPC security)
 │   │   ├── main-preload.js

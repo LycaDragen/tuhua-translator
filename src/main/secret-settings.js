@@ -20,9 +20,12 @@
  * - Si `safeStorage` no está disponible, se guarda en texto plano como antes
  *   y se avisa una vez en el log. Nunca se pierde una key por esto.
  * - Si un valor cifrado no se puede descifrar (otro usuario de Windows, otra
- *   PC, llavero de Linux cambiado), se devuelve vacío y se avisa en el log:
- *   el usuario vuelve a escribir la key. Nunca se manda el blob cifrado a una
- *   API como si fuera la key.
+ *   PC, llavero de Linux bloqueado o cambiado), se lee vacío y se avisa en el
+ *   log. Nunca se manda el blob cifrado a una API como si fuera la key.
+ *   Esa key NO se pierde: mientras no se pueda leer, el valor cifrado original
+ *   se conserva en disco aunque se guarde cualquier otro ajuste, así que
+ *   vuelve sola cuando el cifrado vuelve a estar disponible. Sólo la
+ *   reemplaza una key nueva que el usuario escriba.
  * - `deserialize` nunca lanza por un problema de cifrado: electron-store
  *   (conf) borra la configuración entera si `deserialize` lanza un
  *   SyntaxError, y no queremos acercarnos a eso.
@@ -55,6 +58,11 @@ function createSecretCodec(safeStorage, log) {
   const plainByCipher = new Map();
   let warnedUnavailable = false;
   let sawPlaintext = false;
+  // Valores cifrados que no se pudieron descifrar, por campo ('deeplKey',
+  // 'llmProviderKeys.openai'). conf lee, cambia y reescribe el archivo entero
+  // en cada `store.set()`; sin esto, una key ilegible (leída como '') se
+  // escribiría de vuelta como '' y el valor cifrado original se perdería.
+  const unreadable = new Map();
 
   function available() {
     try {
@@ -64,7 +72,8 @@ function createSecretCodec(safeStorage, log) {
     }
   }
 
-  function encryptValue(value) {
+  function encryptValue(value, field) {
+    if (value === '' && unreadable.has(field)) return unreadable.get(field);
     if (typeof value !== 'string' || value === '' || isEncrypted(value)) return value;
     if (!available()) {
       if (!warnedUnavailable) {
@@ -76,6 +85,7 @@ function createSecretCodec(safeStorage, log) {
     try {
       const cipher = PREFIX + safeStorage.encryptString(value).toString('base64');
       plainByCipher.set(cipher, value);
+      unreadable.delete(field); // una key nueva reemplaza a la ilegible
       return cipher;
     } catch (error) {
       logger.warn('No se pudo cifrar una API key; se guarda sin cifrar.', { error: error && error.message });
@@ -83,22 +93,33 @@ function createSecretCodec(safeStorage, log) {
     }
   }
 
-  function decryptValue(value) {
-    if (typeof value !== 'string' || value === '') return value;
-    if (!isEncrypted(value)) {
-      sawPlaintext = true;
+  function decryptValue(value, field) {
+    if (typeof value !== 'string' || value === '') {
+      unreadable.delete(field);
       return value;
     }
-    if (plainByCipher.has(value)) return plainByCipher.get(value);
+    if (!isEncrypted(value)) {
+      sawPlaintext = true;
+      unreadable.delete(field);
+      return value;
+    }
+    if (plainByCipher.has(value)) {
+      const cached = plainByCipher.get(value);
+      if (cached === '') unreadable.set(field, value);
+      else unreadable.delete(field);
+      return cached;
+    }
     try {
       const plain = safeStorage.decryptString(Buffer.from(value.slice(PREFIX.length), 'base64'));
       plainByCipher.set(value, plain);
+      unreadable.delete(field);
       return plain;
     } catch (error) {
       // También se guarda en la caché: si no, este aviso saldría en el log
       // en cada lectura (o sea, en cada línea traducida).
       plainByCipher.set(value, '');
-      logger.warn('No se pudo descifrar una API key guardada; queda vacía y hay que escribirla de nuevo.', { error: error && error.message });
+      unreadable.set(field, value);
+      logger.warn('No se pudo descifrar una API key guardada: se lee vacía, pero el valor cifrado se conserva en disco (vuelve cuando el cifrado del sistema esté disponible, o escribe la key de nuevo).', { error: error && error.message, field });
       return '';
     }
   }
@@ -107,13 +128,13 @@ function createSecretCodec(safeStorage, log) {
     if (!settings || typeof settings !== 'object' || Array.isArray(settings)) return settings;
     const out = { ...settings };
     for (const key of SECRET_KEYS) {
-      if (key in out) out[key] = fn(out[key]);
+      if (key in out) out[key] = fn(out[key], key);
     }
     for (const key of SECRET_MAPS) {
       const map = out[key];
       if (map && typeof map === 'object' && !Array.isArray(map)) {
         const copy = {};
-        for (const [provider, value] of Object.entries(map)) copy[provider] = fn(value);
+        for (const [provider, value] of Object.entries(map)) copy[provider] = fn(value, `${key}.${provider}`);
         out[key] = copy;
       }
     }
