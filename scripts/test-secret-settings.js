@@ -28,13 +28,16 @@ function fakeSafeStorage({ available = true, owner = 'lyca' } = {}) {
   const calls = { encrypt: 0, decrypt: 0 };
   return {
     calls,
+    setAvailable(value) { available = value; },
     isEncryptionAvailable: () => available,
     encryptString(s) {
       calls.encrypt++;
+      if (!available) throw new Error('Encryption is not available.');
       return Buffer.from(`${owner}|${Buffer.from(s, 'utf-8').toString('hex')}`, 'utf-8');
     },
     decryptString(buf) {
       calls.decrypt++;
+      if (!available) throw new Error('Decryption is not available.');
       const [who, hex] = buf.toString('utf-8').split('|');
       if (who !== owner) throw new Error('Error while decrypting the ciphertext provided to safeStorage.decryptString.');
       return Buffer.from(hex, 'hex').toString('utf-8');
@@ -172,5 +175,104 @@ check('un-valor-roto-avisa-una-sola-vez', () => {
   for (let i = 0; i < 20; i++) store.get('deeplKey');
   return { pass: warns === 1, actual: { warns } };
 }, 'Sin esto, una key ilegible llenaría main.log con un aviso por cada línea traducida.');
+
+// ─── Una key que no se puede descifrar NO se pierde ───────────────────────
+// conf lee, cambia y reescribe el archivo entero en cada store.set(). Una key
+// ilegible se lee como '' y, sin protección, se escribiría de vuelta como '':
+// guardar CUALQUIER ajuste borraba para siempre el valor cifrado original.
+const cifradas = (text) => { const o = JSON.parse(text); return { deeplKey: o.deeplKey, openaiKey: o.openaiKey, apiKey: o.apiKey, llmProviderKeys: o.llmProviderKeys }; };
+
+/** Un archivo con las KEYS cifradas por 'lyca', que después abre otro codec (proceso nuevo, sin caché). */
+function archivoCifradoPorLyca() {
+  const a = setup({ owner: 'lyca' });
+  a.store.set({ ...KEYS, engine: 'deepl' });
+  return a.disk.text;
+}
+
+check('una-key-ilegible-sobrevive-a-guardar-otro-ajuste', () => {
+  const original = archivoCifradoPorLyca();
+  const b = setup({ owner: 'otra-pc' });
+  b.disk.text = original;
+  const leida = b.store.get();
+  b.store.set('theme', 'light');
+  b.store.set('uiLanguage', 'en');
+  const pass = leida.deeplKey === '' && leida.llmProviderKeys.anthropic === ''
+    && JSON.stringify(cifradas(b.disk.text)) === JSON.stringify(cifradas(original))
+    && JSON.parse(b.disk.text).theme === 'light';
+  return { pass, actual: cifradas(b.disk.text) };
+}, 'Llavero de Linux sin desbloquear, otro usuario de Windows, otra PC: la app lee la key vacía, pero el valor cifrado queda intacto en disco.');
+
+check('la-key-ilegible-vuelve-cuando-el-cifrado-vuelve', () => {
+  const original = archivoCifradoPorLyca();
+  const b = setup({ owner: 'otra-pc' });
+  b.disk.text = original;
+  b.store.set('theme', 'light');
+  const c = setup({ owner: 'lyca' });
+  c.disk.text = b.disk.text;
+  const all = c.store.get();
+  const pass = all.deeplKey === KEYS.deeplKey && all.openaiKey === KEYS.openaiKey
+    && all.llmProviderKeys.anthropic === KEYS.llmProviderKeys.anthropic && all.theme === 'light';
+  return { pass, actual: all };
+});
+
+check('cifrado-que-deja-de-estar-disponible-no-pierde-las-keys', () => {
+  const safe = fakeSafeStorage({ available: true });
+  const disk = {};
+  const crear = () => fakeStore(disk, storeSerializers(createSecretCodec(safe, { warn() {}, info() {} })));
+  crear().set({ ...KEYS, engine: 'deepl' });
+  const cifradasAntes = JSON.stringify(cifradas(disk.text));
+  safe.setAvailable(false);
+  const sinCifrado = crear(); // arranque nuevo: isEncryptionAvailable() da false
+  const leida = sinCifrado.get();
+  sinCifrado.set('theme', 'light');
+  const intactas = JSON.stringify(cifradas(disk.text)) === cifradasAntes;
+  safe.setAvailable(true);
+  const despues = crear().get();
+  const pass = leida.deeplKey === '' && leida.engine === 'deepl' && intactas && despues.deeplKey === KEYS.deeplKey
+    && despues.llmProviderKeys.openai === KEYS.llmProviderKeys.openai;
+  return { pass, actual: { leida: leida.deeplKey, intactas, despues: despues.deeplKey } };
+}, 'La app no se cierra, sigue con el resto de la configuración, y las keys no se pierden.');
+
+check('una-key-nueva-reemplaza-a-la-ilegible-y-las-demas-se-conservan', () => {
+  const original = archivoCifradoPorLyca();
+  const b = setup({ owner: 'otra-pc' });
+  b.disk.text = original;
+  b.store.set('deeplKey', 'deepl-FALSA-nueva:fx');
+  const ahora = JSON.parse(b.disk.text);
+  const pass = b.store.get('deeplKey') === 'deepl-FALSA-nueva:fx' && isEncrypted(ahora.deeplKey)
+    && ahora.deeplKey !== JSON.parse(original).deeplKey
+    && ahora.llmProviderKeys.openai === JSON.parse(original).llmProviderKeys.openai
+    && ahora.apiKey === JSON.parse(original).apiKey;
+  return { pass, actual: cifradas(b.disk.text) };
+}, 'Escribir una key nueva siempre gana; las demás siguen ilegibles pero intactas.');
+
+check('borrar-una-key-legible-sigue-borrandola', () => {
+  const { store, disk } = setup();
+  store.set({ ...KEYS });
+  store.set('deeplKey', '');
+  store.set('llmProviderKeys', { openai: '', anthropic: KEYS.llmProviderKeys.anthropic });
+  const o = JSON.parse(disk.text);
+  const pass = o.deeplKey === '' && o.llmProviderKeys.openai === '' && isEncrypted(o.llmProviderKeys.anthropic)
+    && store.get('deeplKey') === '' && store.get('llmProviderKeys').anthropic === KEYS.llmProviderKeys.anthropic;
+  return { pass, actual: o };
+}, 'La protección de las ilegibles no puede volver imborrable una key que sí se lee.');
+
+check('la-ilegible-se-conserva-aunque-la-lean-muchas-veces-antes-de-guardar', () => {
+  const original = archivoCifradoPorLyca();
+  const b = setup({ owner: 'otra-pc' });
+  b.disk.text = original;
+  for (let i = 0; i < 25; i++) b.store.get('deeplKey'); // el pipeline lee en cada línea (caché)
+  b.store.set('theme', 'light');
+  return { pass: JSON.stringify(cifradas(b.disk.text)) === JSON.stringify(cifradas(original)), actual: cifradas(b.disk.text) };
+});
+
+check('un-valor-roto-avisa-que-se-conserva', () => {
+  const safe = fakeSafeStorage({ owner: 'otra-pc' });
+  const msgs = [];
+  const codec = createSecretCodec(safe, { warn: (m) => msgs.push(m), info() {} });
+  const disk = { text: JSON.stringify({ deeplKey: 'enc:v1:' + Buffer.from('lyca|00').toString('base64') }) };
+  fakeStore(disk, storeSerializers(codec)).get('deeplKey');
+  return { pass: msgs.length === 1 && /se conserva/.test(msgs[0]), actual: msgs };
+}, 'El aviso del log tiene que decir la verdad: la key se lee vacía pero el valor cifrado se conserva.');
 
 run('secret-settings.js bench', CHECKS);

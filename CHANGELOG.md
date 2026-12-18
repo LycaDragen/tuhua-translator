@@ -7,15 +7,19 @@
 - **Las API keys se guardan cifradas.** DeepL, OpenAI y las keys de cada proveedor LLM ya no quedan en texto
   plano en `config.json`: se cifran con el almacén del sistema (DPAPI en Windows, Llavero en macOS, el llavero
   del escritorio en Linux). Las keys de una instalación anterior se cifran solas al abrir Tuhua.
-  Si el sistema no tiene cifrado disponible, se guardan como antes. Si copias la configuración a otra PC u
-  otro usuario, las keys quedan vacías y hay que volver a escribirlas.
+  Si el sistema no tiene cifrado disponible, se guardan como antes y Tuhua lo avisa una vez en el registro.
+- **Una key que no se puede descifrar no se pierde.** Si la configuración se copia a otra PC u otro usuario, o el
+  llavero del sistema no está disponible (por ejemplo, un llavero de Linux sin desbloquear), esas keys se leen
+  vacías y hay que escribirlas de nuevo para usarlas, pero el valor cifrado se conserva en el archivo aunque se
+  guarde cualquier otro ajuste, y vuelve solo cuando el cifrado del sistema vuelve a estar disponible. Sólo lo
+  reemplaza una key nueva que escribas.
 - **Volver a una versión anterior a la 1.0.21** deja las keys ilegibles para esa versión: hay que escribirlas de
   nuevo.
 
 ### Interno
 
 - `scripts/test-secret-settings.js` fija el formato (`enc:v1:`), la migración desde texto plano, el caso sin
-  cifrado disponible y el de una key que no se puede descifrar.
+  cifrado disponible, el de una key que no se puede descifrar y que ésta sobreviva a guardar otros ajustes.
 - Electron 45 marca como obsoletas las funciones síncronas de `safeStorage` (`encryptString`, `decryptString`,
   `isEncryptionAvailable`) y avisa en el log. Funcionan, pero hay que migrarlas antes de que Electron las
   quite; electron-store serializa de forma síncrona, así que no es un cambio trivial.
