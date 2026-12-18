@@ -1,5 +1,5 @@
 /**
- * Cifrado en reposo de las API keys — v1.0.20.
+ * Cifrado en reposo de las API keys — v1.0.21.
  *
  * Hasta acá las keys (DeepL, OpenAI, la key genérica y el mapa
  * `llmProviderKeys`) quedaban en texto plano en `config.json`, dentro de la

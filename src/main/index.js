@@ -160,7 +160,7 @@ app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
 
   // Initialize store with defaults.
-  // v1.0.20: las API keys se cifran en disco con safeStorage (ver
+  // v1.0.21: las API keys se cifran en disco con safeStorage (ver
   // secret-settings.js). safeStorage recién está listo después de `ready`,
   // que es justo donde estamos.
   const secretCodec = createSecretCodec(safeStorage, log);
@@ -283,7 +283,7 @@ app.whenReady().then(() => {
     }
   });
 
-  // v1.0.20: una instalación anterior tiene las keys en texto plano. Esta
+  // v1.0.21: una instalación anterior tiene las keys en texto plano. Esta
   // escritura las deja cifradas; si safeStorage no está disponible no hace
   // nada y las keys siguen funcionando como antes.
   if (migratePlaintextSecrets(store, secretCodec)) {

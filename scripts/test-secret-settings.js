@@ -1,5 +1,5 @@
 /**
- * secret-settings.js bench — v1.0.20.
+ * secret-settings.js bench — v1.0.21.
  *
  * Las API keys tienen que quedar cifradas en `config.json` y el resto de la
  * app tiene que seguir viéndolas en claro con `store.get()`. Además: una

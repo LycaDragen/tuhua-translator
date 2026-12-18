@@ -10,6 +10,26 @@
   Si el sistema no tiene cifrado disponible, se guardan como antes. Si copias la configuración a otra PC u
   otro usuario, las keys quedan vacías y hay que volver a escribirlas.
 
+## [1.0.20] — Política de seguridad de contenido (CSP) en las cinco ventanas
+
+### Seguridad
+
+- **Las cinco ventanas llevan una Content-Security-Policy.** Es una segunda barrera tras el aislamiento que ya
+  tenían: si algún día se colara HTML o un script en una ventana, no podría cargar código de otro origen ni
+  mandar datos a ninguna parte (`connect-src`, `object-src`, `base-uri` y `form-action` en `'none'`). La
+  ventana principal, que tiene acceso a los ajustes y a las API keys, es la que más lo necesita.
+- **Las portadas de VNDB siguen cargando** porque la ventana principal permite imágenes de `https://t.vndb.org`
+  y de nada más. Las otras cuatro ventanas no admiten imágenes remotas.
+- Se mantiene `'unsafe-inline'` en scripts y estilos, porque las páginas usan bloques y atributos en línea.
+  Lo que se bloquea es todo lo que venga de afuera.
+
+### Interno
+
+- `scripts/test-renderer-security.js` fija la política: cada ventana tiene la etiqueta, va antes de cualquier
+  script o estilo, no abre comodines ni `'unsafe-eval'`, y sólo la principal admite imágenes remotas. Otro
+  chequeo vigila que el renderer no haga red por su cuenta (todo va por IPC), que es lo que hace correcto
+  `connect-src 'none'`, y otro que una ventana nueva no nazca sin su etiqueta.
+
 ## [1.0.19] — Cambiar de perfil deja en pausa, líneas completas en OCR y atajos configurables
 
 ### Cambios

@@ -2,6 +2,10 @@
 <html lang="es" class="dark">
 <head>
     <meta charset="UTF-8">
+    <!-- CSP: segunda barrera tras el aislamiento de la ventana. El renderer no hace red (todo va por IPC);
+         t.vndb.org es el servidor de portadas de VNDB. 'unsafe-inline' es necesario por los bloques
+         <script>/<style> y los atributos on...= de esta página. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://t.vndb.org; font-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Tuhua Translator</title>
     <link rel="icon" type="image/x-icon" href="assets/Tuhua.ico">
