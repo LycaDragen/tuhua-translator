@@ -183,14 +183,14 @@ check('un-valor-roto-avisa-una-sola-vez', () => {
 const cifradas = (text) => { const o = JSON.parse(text); return { deeplKey: o.deeplKey, openaiKey: o.openaiKey, apiKey: o.apiKey, llmProviderKeys: o.llmProviderKeys }; };
 
 /** Un archivo con las KEYS cifradas por 'lyca', que después abre otro codec (proceso nuevo, sin caché). */
-function archivoCifradoPorLyca() {
+function archivoCifradoPorElDueno() {
   const a = setup({ owner: 'lyca' });
   a.store.set({ ...KEYS, engine: 'deepl' });
   return a.disk.text;
 }
 
 check('una-key-ilegible-sobrevive-a-guardar-otro-ajuste', () => {
-  const original = archivoCifradoPorLyca();
+  const original = archivoCifradoPorElDueno();
   const b = setup({ owner: 'otra-pc' });
   b.disk.text = original;
   const leida = b.store.get();
@@ -203,7 +203,7 @@ check('una-key-ilegible-sobrevive-a-guardar-otro-ajuste', () => {
 }, 'Llavero de Linux sin desbloquear, otro usuario de Windows, otra PC: la app lee la key vacía, pero el valor cifrado queda intacto en disco.');
 
 check('la-key-ilegible-vuelve-cuando-el-cifrado-vuelve', () => {
-  const original = archivoCifradoPorLyca();
+  const original = archivoCifradoPorElDueno();
   const b = setup({ owner: 'otra-pc' });
   b.disk.text = original;
   b.store.set('theme', 'light');
@@ -234,7 +234,7 @@ check('cifrado-que-deja-de-estar-disponible-no-pierde-las-keys', () => {
 }, 'La app no se cierra, sigue con el resto de la configuración, y las keys no se pierden.');
 
 check('una-key-nueva-reemplaza-a-la-ilegible-y-las-demas-se-conservan', () => {
-  const original = archivoCifradoPorLyca();
+  const original = archivoCifradoPorElDueno();
   const b = setup({ owner: 'otra-pc' });
   b.disk.text = original;
   b.store.set('deeplKey', 'deepl-FALSA-nueva:fx');
@@ -258,7 +258,7 @@ check('borrar-una-key-legible-sigue-borrandola', () => {
 }, 'La protección de las ilegibles no puede volver imborrable una key que sí se lee.');
 
 check('la-ilegible-se-conserva-aunque-la-lean-muchas-veces-antes-de-guardar', () => {
-  const original = archivoCifradoPorLyca();
+  const original = archivoCifradoPorElDueno();
   const b = setup({ owner: 'otra-pc' });
   b.disk.text = original;
   for (let i = 0; i < 25; i++) b.store.get('deeplKey'); // el pipeline lee en cada línea (caché)
